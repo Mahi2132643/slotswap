@@ -3,12 +3,12 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useAdminStore } from "@/lib/mock/admin-store";
 import { PageHeader } from "@/components/app/PageHeader";
 import { Breadcrumbs } from "@/components/admin/AdminCommon";
 import { ConfirmDialog } from "@/components/app/ConfirmDialog";
 import { useToast } from "@/components/app/Toast";
 import { parseAndValidateCSV, SAMPLE_CSV_CONTENT } from "@/lib/mock/csv";
+import { api } from "@/lib/client";
 import { ImportRow } from "@/types/admin";
 import {
   UploadCloud,
@@ -21,7 +21,6 @@ import {
 
 export default function SectionCSVImportPage() {
   const router = useRouter();
-  const { dispatch } = useAdminStore();
   const { toast } = useToast();
 
   const [step, setStep] = useState<1 | 2 | 3>(1);
@@ -74,10 +73,36 @@ export default function SectionCSVImportPage() {
     toast("Downloaded CSV template");
   };
 
-  const handleExecuteImport = () => {
-    dispatch({ type: "IMPORT_SECTIONS", payload: parsedData.rows });
-    toast(`Successfully imported ${parsedData.validCount} sections`);
-    setStep(3);
+  const handleExecuteImport = async () => {
+    const validRows = parsedData.rows.filter((r) => r.isValid);
+    try {
+      const res = await api.post<{ imported: number; skipped: number; errors: any[] }>(
+        "/api/admin/sections/import",
+        {
+          rows: validRows.map((r) => ({
+            department: r.department,
+            courseCode: r.courseCode,
+            courseTitle: r.courseTitle,
+            credits: r.credits,
+            section: r.section,
+            facultyName: r.facultyName,
+            facultyCode: r.facultyCode,
+            room: r.room,
+            capacity: r.capacity,
+            day1: r.day1,
+            time1: r.time1,
+            day2: r.day2,
+            time2: r.time2,
+          })),
+        }
+      );
+      toast(`Successfully imported ${res.imported} sections`);
+      if (res.skipped > 0) toast(`${res.skipped} rows skipped (duplicates/invalid)`, "error");
+      setConfirmModalOpen(false);
+      setStep(3);
+    } catch (e: any) {
+      toast(e?.message || "Import failed", "error");
+    }
   };
 
   const rowsToDisplay = filterErrorsOnly

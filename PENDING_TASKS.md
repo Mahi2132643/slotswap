@@ -1,0 +1,185 @@
+# SlotSwap — Static-to-Dynamic Implementation Task Tree
+
+> **Goal:** Turn the current static/mock UI prototype (`src/lib/mock/*` + `sessionStorage` + hardcoded values) into a fully dynamic, database-backed application.
+
+---
+
+## Current State Snapshot (Verified from Codebase)
+
+- **Already Dynamic (DB + API built):**
+  - Public: `GET /api/departments`, `POST /api/contact`
+  - Auth: `POST /api/auth/register`, `login`, `logout`, `logout-all`, `forgot-password`, `reset-password`, `resend-verification`, `GET /api/auth/verify-email`, `GET /api/auth/sessions`, `DELETE /api/auth/sessions/[id]`
+  - Student Profile API: `GET/PATCH /api/users/me`, `PATCH /api/users/me/password`
+  - Admin Users API: `GET /api/admin/users`, `GET/DELETE /api/admin/users/[id]`, `PATCH /role`, `PATCH /status`, `GET/DELETE /sessions`
+- **Still Static / Mock-Only:**
+  - Every student portal page (`/dashboard`, `/routine`, `/requests`, `/requests/new`, `/requests/[id]`, `/swaps`, `/swaps/[id]`, `/notifications`, `/profile`) still reads/writes `MockStoreProvider` (`sessionStorage` + [seed.ts](src/lib/mock/seed.ts)).
+  - Every admin portal page (`/admin` through `/admin/settings`) still reads/writes `AdminStoreProvider` (`sessionStorage` + [admin-seed.ts](src/lib/mock/admin-seed.ts)).
+  - Core domain models (`Term`, `Course`, `Section`, `Enrollment`, `SwapRequest`, `SwapChain`, `Notification`, `AuditLog`, `SystemSettings`) do not exist in [prisma/schema.prisma](prisma/schema.prisma) yet.
+
+---
+
+## Full Nested Task Tree
+
+- [ ] **SlotSwap — Make Static UI Dynamic**
+
+  - [ ] **1. Connect UI to Existing Backend APIs (Ready Now — No New Backend Needed)**
+    - [ ] **1.1 Auth & Public Pages**
+      - [ ] **Create Missing Auth Pages** *(APIs already exist)*
+        - [ ] Build `/forgot-password` page (`src/app/(public)/forgot-password/page.tsx`) → call `POST /api/auth/forgot-password` (currently linked at [login/page.tsx](src/app/%28public%29/login/page.tsx#L138), returns 404)
+        - [ ] Build `/reset-password` page (`src/app/(public)/reset-password/page.tsx`) → read `?token=` from URL (emailed by [forgot-password/route.ts](src/app/api/auth/forgot-password/route.ts#L49)) and call `POST /api/auth/reset-password`
+      - [ ] **Make Email Verification Resend Dynamic**
+        - [ ] [verify-email/page.tsx](src/app/%28public%29/verify-email/page.tsx#L58-L125): add email input + "Resend verification email" button on `expired` and `invalid` states calling `POST /api/auth/resend-verification`
+        - [ ] [register/page.tsx](src/app/%28public%29/register/page.tsx#L126-L140): add "Resend verification email" button in the registration success box calling `POST /api/auth/resend-verification`
+      - [ ] **Dynamic Post-Login Redirect**
+        - [ ] [login/page.tsx](src/app/%28public%29/login/page.tsx#L71-L76): read `?next=` query param set by [middleware.ts](middleware.ts#L48-L57) and redirect back to the requested page after login (instead of hardcoding `/admin/users` or `/dashboard`)
+      - [ ] **Remove Mock Auth Fallbacks in Public/Auth UI**
+        - [ ] [login/page.tsx](src/app/%28public%29/login/page.tsx#L31-L50), [register/page.tsx](src/app/%28public%29/register/page.tsx#L44-L63), and [Navbar.tsx](src/components/public/Navbar.tsx#L25-L54): remove `sessionStorage` (`slotswap_mock_store_v1` / `slotswap_admin_store_v1`) auth detection so logged-in state comes solely from `/api/users/me`
+    - [ ] **1.2 Shared Authenticated User State**
+      - [ ] Create a shared `AuthUserContext` / hook backed by `GET /api/users/me` (replacing duplicate fetches in [NavigationShell.tsx](src/components/app/NavigationShell.tsx#L31-L44), [L180-L189](src/components/app/NavigationShell.tsx#L180-L189), [AdminShell.tsx](src/components/admin/AdminShell.tsx#L34-L43), [L198-L207](src/components/admin/AdminShell.tsx#L198-L207), and [Navbar.tsx](src/components/public/Navbar.tsx#L57-L76))
+      - [ ] Fix [NavigationShell.tsx](src/components/app/NavigationShell.tsx#L46-L48) fallback mixing real user name with mock `student.studentId` / `student.department`
+    - [ ] **1.3 Student Profile & Security ([profile/page.tsx](src/app/%28app%29/profile/page.tsx))**
+      - [ ] **Profile Tab:** load real user via `GET /api/users/me`; load department `<select>` dynamically from `GET /api/departments` (replacing hardcoded `CSE/EEE/BBA/ENG/MAT` on [L272-L276](src/app/%28app%29/profile/page.tsx#L272-L276)); render email verification badge dynamically from `emailVerifiedAt` (replacing hardcoded `"Verified"` on [L241-L243](src/app/%28app%29/profile/page.tsx#L241-L243)); save via `PATCH /api/users/me`
+      - [ ] **Preferences Tab:** load & save `preferredDays`, `preferredTimeRange` (add missing `"EVENING"` option on [L426-L443](src/app/%28app%29/profile/page.tsx#L426-L443)), `allowMultiWaySwaps`, `notifyByEmail`, `notifyInApp` via `PATCH /api/users/me`
+      - [ ] **Change Password Form:** wire `handleChangePassword` ([L119-L138](src/app/%28app%29/profile/page.tsx#L119-L138), currently toast-only stub) to `PATCH /api/users/me/password`
+      - [ ] **Active Devices List:** load from `GET /api/auth/sessions`, revoke single device via `DELETE /api/auth/sessions/[id]`, and revoke all other devices via `POST /api/auth/logout-all?keepCurrent=true`
+    - [ ] **1.4 Admin User Directory & User Detail**
+      - [ ] **Users List ([admin/users/page.tsx](src/app/admin/users/page.tsx)):**
+        - [ ] Replace `useAdminUsers()` mock store with `GET /api/admin/users?q=&role=&status=&departmentId=&page=&pageSize=`
+        - [ ] Load department filter dropdown from `GET /api/departments` (currently hardcoded without `PHY` on [L197-L202](src/app/admin/users/page.tsx#L197-L202))
+        - [ ] Wire Role change → `PATCH /api/admin/users/[id]/role`
+        - [ ] Wire Suspend / Activate → `PATCH /api/admin/users/[id]/status`
+        - [ ] Wire Delete → `DELETE /api/admin/users/[id]`
+        - [ ] Wire Force Logout (single row via unused `logoutTarget` on [L71](src/app/admin/users/page.tsx#L71) + bulk action) → `DELETE /api/admin/users/[id]/sessions`
+        - [ ] Wire `sort` ([L52](src/app/admin/users/page.tsx#L52)) and add `pageSize` selector UI ([L51](src/app/admin/users/page.tsx#L51))
+      - [ ] **User Detail ([admin/users/[id]/page.tsx](src/app/admin/users/%5Bid%5D/page.tsx)):**
+        - [ ] Replace `useAdminUser(id)` with `GET /api/admin/users/[id]` and `GET /api/admin/users/[id]/sessions`
+        - [ ] Wire Suspend/Activate, Delete, Force Logout All Sessions to existing `/api/admin/users/[id]/*` endpoints
+        - [ ] Add Change Role button/modal (`PATCH /api/admin/users/[id]/role`)
+        - [ ] Fix Edit Student ID modal ([L354-L365](src/app/admin/users/%5Bid%5D/page.tsx#L354-L365)) to include an `<input>` field (and add backend `PATCH` support in Section 2)
+
+  - [ ] **2. Database & Backend APIs Needed to Replace Mock Stores**
+    - [ ] **2.1 Extend Prisma Schema ([prisma/schema.prisma](prisma/schema.prisma) — full spec in [DB_DESIGN.md](DB_DESIGN.md))**
+      - [ ] `Term` (name, status `ACTIVE | UPCOMING | ENDED`, startDate, endDate, swapWindowOpen, swapWindowOpensAt, swapWindowClosesAt)
+      - [ ] `Course` (code, title, departmentId, credits, colorToken)
+      - [ ] `Section` (courseId, termId, sectionNumber, facultyCode, facultyName, room, totalSeats, seatsLeft, schedule slots)
+      - [ ] `Enrollment` (userId, sectionId, termId, enrolledAt)
+      - [ ] `SwapRequest` + `SwapRequestTarget` (userId, termId, heldSectionId, wantedSectionIds, status, preferredDays, preferredTimeRange, allowMultiWaySwaps, timeline/events)
+      - [ ] `SwapChain` + `SwapParticipant` (termId, type `TWO_WAY | THREE_WAY`, status, expiresAt, declinedByUserId, givingSectionId, gettingSectionId, participantStatus)
+      - [ ] `Notification` (userId, type, title, description, link, isRead, createdAt)
+      - [ ] `AuditLog` (actorId, action, targetType, targetId, targetLabel, details JSON, createdAt)
+      - [ ] `SystemSettings` (confirmationTimeLimitHours, maxChainLength, allowMultiWaySwapsGlobally, maxOpenRequestsPerStudent, pointsLostOnCancelAfterConfirm, pointsLostOnDecline, minScoreForMatching, allowedEmailDomains, requireVerifiedEmail, sessionLengthDays, reminderHoursBeforeExpiry)
+      - [ ] Seed parity: update [prisma/seed.ts](prisma/seed.ts) with initial `Term`, `Course`s, `Section`s, `SystemSettings`, and `PHY` department to match [admin-seed.ts](src/lib/mock/admin-seed.ts)
+    - [ ] **2.2 Matching, Clash & Expiry Engine (Server-Side)**
+      - [ ] Timetable clash checker against student's current `Enrollment`s (excluding the `heldSection`'s course)
+      - [ ] Directed-graph cycle detector for 2-way pairs and 3-way closed cycles (`A → B → C → A`), respecting `SystemSettings` (`maxChainLength`, `allowMultiWaySwapsGlobally`, `minScoreForMatching`, `maxOpenRequestsPerStudent`)
+      - [ ] Match-unlock suggestion generator (computes backup sections that unlock an immediate cycle)
+      - [ ] Atomic swap completion & rollback: when all participants confirm → swap `Enrollment`s in a DB transaction, increment `totalSwapsCompleted`, reveal partner phone numbers per `contactVisibility`; when anyone declines or timer expires → cancel chain, update `reliabilityScore` / `totalSwapsCancelled`, re-open unaffected requests, emit notifications
+    - [ ] **2.3 Student Domain APIs**
+      - [ ] `GET /api/terms/active` (active term name, dates, `swapWindowOpen`, `swapWindowClosesAt`)
+      - [ ] `GET /api/sections` (filterable by `termId`, `departmentId`, `courseCode`, search query)
+      - [ ] `GET/POST /api/routine` & `DELETE /api/routine/[enrollmentId]` (enroll/drop section with DB clash check)
+      - [ ] `GET/POST /api/requests` & `GET/PATCH/DELETE /api/requests/[id]` (create, edit wanted sections/prefs, cancel, accept suggestion)
+      - [ ] `GET /api/swaps` & `GET /api/swaps/[id]` + `POST /api/swaps/[id]/confirm` & `POST /api/swaps/[id]/decline`
+      - [ ] `GET /api/notifications` & `PATCH /api/notifications/[id]` + `POST /api/notifications/read-all`
+    - [ ] **2.4 Admin Domain APIs**
+      - [ ] `GET /api/admin/overview` (live counts, "Needs attention" alerts, recent audit logs)
+      - [ ] `PATCH /api/admin/users/[id]` (admin edit `studentId` + write `AuditLog`) & add `sort` support to `GET /api/admin/users`
+      - [ ] `GET/POST /api/admin/departments` & `PATCH/DELETE /api/admin/departments/[id]` (dynamic `courseCount` & `studentCount`)
+      - [ ] `GET/POST /api/admin/courses`, `GET/PATCH/DELETE /api/admin/courses/[id]` (cascade/guard sections), `POST/PATCH/DELETE /api/admin/sections`
+      - [ ] `POST /api/admin/sections/import` (server-side CSV validation & bulk upsert in transaction)
+      - [ ] `GET/POST /api/admin/terms`, `PATCH /api/admin/terms/[id]` (activate term, toggle swap window, edit dates)
+      - [ ] `GET /api/admin/requests` (join real student name/ID + matched swap)
+      - [ ] `GET /api/admin/swaps`, `GET /api/admin/swaps/[id]`, `POST /api/admin/swaps/[id]/force-cancel`
+      - [ ] `GET /api/admin/analytics?days=7|30` (real SQL aggregations for daily swaps, funnel, bottlenecks, unmet demand, reliability distribution)
+      - [ ] `GET /api/admin/audit-logs` (paginated, searchable, filterable by all 22 `AuditActionType`s)
+      - [ ] `GET/PATCH/POST /api/admin/settings` (read, update, reset to defaults + audit log)
+      - [ ] `GET/PATCH /api/admin/contact-messages` (manage existing `ContactMessage` DB records)
+
+  - [ ] **3. Replace Static / Mock UI With Dynamic Data (Page-by-Page Migration)**
+    - [ ] **3.1 Student Portal (`src/app/(app)/`)**
+      - [ ] **Shell & Layout ([layout.tsx](src/app/%28app%29/layout.tsx), [NavigationShell.tsx](src/components/app/NavigationShell.tsx)):**
+        - [ ] Remove `MockStoreProvider` and `"Reset demo data"` button ([L139-L146](src/components/app/NavigationShell.tsx#L139-L146))
+        - [ ] Replace hardcoded `"Fall 2026"` & `"Swap window open, closes in 3 days"` ([L215-L225](src/components/app/NavigationShell.tsx#L215-L225)) with `GET /api/terms/active`
+        - [ ] Drive `unreadCount` badge from `GET /api/notifications` (and add Notifications tab to `MobileBottomTabs`)
+      - [ ] **Dashboard ([dashboard/page.tsx](src/app/%28app%29/dashboard/page.tsx)):**
+        - [ ] Replace `useRoutine()`, `useRequests()`, `useSwaps()` with real API hooks
+        - [ ] Replace hardcoded `"Swap window closes in 3 days"` notice ([L83-L99](src/app/%28app%29/dashboard/page.tsx#L83-L99)) with dynamic active term window countdown (and persist dismiss in `localStorage`)
+        - [ ] Add empty state for `"Active requests"` when user has 0 requests
+      - [ ] **My Routine ([routine/page.tsx](src/app/%28app%29/routine/page.tsx)):**
+        - [ ] Replace `useRoutine()` with `GET/POST/DELETE /api/routine`
+        - [ ] Replace hardcoded `"Fall 2026"` text ([L67, L90, L106](src/app/%28app%29/routine/page.tsx#L67)) with active term name
+        - [ ] Populate Add Section modal departments/courses/sections dynamically from `GET /api/departments` and `GET /api/sections` (instead of hardcoded `CSE/MAT/ENG/PHY` on [L267-L270](src/app/%28app%29/routine/page.tsx#L267-L270))
+      - [ ] **Requests List ([requests/page.tsx](src/app/%28app%29/requests/page.tsx)):**
+        - [ ] Replace `useRequests()` with `GET /api/requests` + `DELETE /api/requests/[id]` (cancel)
+        - [ ] Sync status filter & search (including faculty/section) to URL query params
+      - [ ] **Create Swap Request ([requests/new/page.tsx](src/app/%28app%29/requests/new/page.tsx)):**
+        - [ ] Replace mock hooks with `GET /api/routine`, `GET /api/sections`, and `POST /api/requests`
+        - [ ] Fix [SectionRow.tsx](src/components/app/SectionRow.tsx#L21-L22) disabling `seatsLeft === 0` sections so students can target full sections in swaps
+        - [ ] Add missing UI control for `preferredTimeRange` (`setPreferredTimeRange` on [L45](src/app/%28app%29/requests/new/page.tsx#L45) is unused)
+        - [ ] Fix Live Schedule Preview ([L297-L301](src/app/%28app%29/requests/new/page.tsx#L297-L301) & [RoutineGrid.tsx](src/components/app/RoutineGrid.tsx#L59)) so ghost blocks + clash highlights render properly on both desktop and mobile (`compact={true}` currently hides everything on `<768px`)
+      - [ ] **Request Detail ([requests/[id]/page.tsx](src/app/%28app%29/requests/%5Bid%5D/page.tsx)):**
+        - [ ] Replace `useRequest(id)` with `GET /api/requests/[id]`, `PATCH` (edit targets / accept suggestion), and `DELETE` (cancel)
+        - [ ] Wire `matchedSwapId` after suggestion acceptance so the matched chain preview appears dynamically
+        - [ ] Render `RoutineGrid` preview (or remove unused `RoutineGrid` / `enrollments` calls)
+      - [ ] **Swaps List ([swaps/page.tsx](src/app/%28app%29/swaps/page.tsx)):**
+        - [ ] Replace `useSwaps()` with `GET /api/swaps`
+        - [ ] Fix missing `CONFIRMED` and `DECLINED` status handling in tabs ([L19-L33](src/app/%28app%29/swaps/page.tsx#L19-L33))
+      - [ ] **Swap Detail ([swaps/[id]/page.tsx](src/app/%28app%29/swaps/%5Bid%5D/page.tsx)):**
+        - [ ] Replace `useSwap(id)` with `GET /api/swaps/[id]`, `POST /confirm`, and `POST /decline`
+        - [ ] Replace hardcoded `"0 Schedule clashes"` ([L205-L210](src/app/%28app%29/swaps/%5Bid%5D/page.tsx#L205-L210)) with dynamic `findClashes()` / API clash data + pass `clashes` to `RoutineGrid`
+        - [ ] Fix `handleConfirm` toast ([L76-L79](src/app/%28app%29/swaps/%5Bid%5D/page.tsx#L76-L79)) and post-completion routine preview when swap immediately completes
+      - [ ] **Notifications ([notifications/page.tsx](src/app/%28app%29/notifications/page.tsx)):**
+        - [ ] Replace `useNotifications()` with `GET /api/notifications`, `PATCH /api/notifications/[id]`, and `POST /api/notifications/read-all`
+        - [ ] Add per-item mark-read / mark-unread toggle
+    - [ ] **3.2 Admin Portal (`src/app/admin/`)**
+      - [ ] **Admin Shell ([admin/layout.tsx](src/app/admin/layout.tsx), [AdminShell.tsx](src/components/admin/AdminShell.tsx)):**
+        - [ ] Remove `AdminStoreProvider` and `"Reset demo data"` button ([L160-L167](src/components/admin/AdminShell.tsx#L160-L167))
+        - [ ] Make `AdminTopBar` active term name & countdown dynamic from `GET /api/terms/active` (replacing hardcoded `"Window open, closes in 3 days"` on [L262](src/components/admin/AdminShell.tsx#L262))
+      - [ ] **Admin Overview ([admin/page.tsx](src/app/admin/page.tsx)):**
+        - [ ] Wire to `GET /api/admin/overview` and `PATCH /api/admin/terms/[id]` (window toggle)
+        - [ ] Replace hardcoded `"Across 6 departments"` ([L158](src/app/admin/page.tsx#L158)) with dynamic count
+      - [ ] **Admin Swaps & Detail ([admin/swaps/page.tsx](src/app/admin/swaps/page.tsx), [admin/swaps/[id]/page.tsx](src/app/admin/swaps/%5Bid%5D/page.tsx)):**
+        - [ ] Wire to `GET /api/admin/swaps`, `GET /api/admin/swaps/[id]`, and `POST /api/admin/swaps/[id]/force-cancel`
+        - [ ] Align `isCancelable` rule (`AWAITING_CONFIRMATION || CONFIRMED`) across list and detail
+      - [ ] **Admin Requests ([admin/requests/page.tsx](src/app/admin/requests/page.tsx)):**
+        - [ ] Wire to `GET /api/admin/requests`
+        - [ ] Replace hardcoded `"Tanvir Hasan"` ([L126](src/app/admin/requests/page.tsx#L126)) with real student name/ID and render timeline + matched swap link in Drawer
+      - [ ] **Admin Departments ([admin/departments/page.tsx](src/app/admin/departments/page.tsx)):**
+        - [ ] Wire to `/api/admin/departments` (`GET`, `POST`, `PATCH`, `DELETE`) with live `courseCount` & `studentCount`
+      - [ ] **Admin Courses & Course Detail ([admin/courses/page.tsx](src/app/admin/courses/page.tsx), [admin/courses/[id]/page.tsx](src/app/admin/courses/%5Bid%5D/page.tsx)):**
+        - [ ] Wire Courses List & Course Detail to `/api/admin/courses/*` and `/api/admin/sections/*`
+        - [ ] Add Edit/Delete course UI (`updateCourse`/`deleteCourse` are currently unwired in UI)
+        - [ ] Wire Term selector dropdown (`activeTermId` on [L34](src/app/admin/courses/%5Bid%5D/page.tsx#L34)) to replace hardcoded `"Sections for Fall 2026"` ([L212](src/app/admin/courses/%5Bid%5D/page.tsx#L212))
+      - [ ] **CSV Section Import ([admin/sections/import/page.tsx](src/app/admin/sections/import/page.tsx)):**
+        - [ ] Validate against real `departments` from DB (not hardcoded `VALID_DEPTS` in [csv.ts](src/lib/mock/csv.ts#L12)) and persist via `POST /api/admin/sections/import`
+        - [ ] Add real drag-and-drop handlers on dropzone + paste-CSV option
+      - [ ] **Admin Terms ([admin/terms/page.tsx](src/app/admin/terms/page.tsx)):**
+        - [ ] Wire to `/api/admin/terms` (`GET`, `POST`, `PATCH` for active term, window toggle, and editable open/close timestamps instead of hardcoded `T08:00`/`T18:00` on [L44-L45](src/app/admin/terms/page.tsx#L44-L45))
+      - [ ] **Admin Analytics ([admin/analytics/page.tsx](src/app/admin/analytics/page.tsx)):**
+        - [ ] Wire to `GET /api/admin/analytics?days=7|30` (replacing hardcoded mock data & formula in [admin-api.ts](src/lib/mock/admin-api.ts#L313-L365))
+        - [ ] Replace hardcoded KPI subtexts (`"+14%"`, `"77%"`, `"37%"` on [L84-L94](src/app/admin/analytics/page.tsx#L84-L94)) with computed ratios and render `reliabilityDistribution`, `swapTypeSplit`, and full `funnel`
+      - [ ] **Admin Audit Logs ([admin/audit-logs/page.tsx](src/app/admin/audit-logs/page.tsx)):**
+        - [ ] Wire to `GET /api/admin/audit-logs` with server-side search, pagination, and all 22 `AuditActionType` filter options (13 currently missing on [L81-L101](src/app/admin/audit-logs/page.tsx#L81-L101))
+      - [ ] **Admin System Settings ([admin/settings/page.tsx](src/app/admin/settings/page.tsx)):**
+        - [ ] Wire to `GET/PATCH /api/admin/settings` and add UI inputs for the 4 missing settings (`allowMultiWaySwapsGlobally`, `minScoreForMatching`, `sessionLengthDays`, `reminderHoursBeforeExpiry`)
+      - [ ] **Admin Contact Messages (New UI):**
+        - [ ] Add `/admin/contact` (or inbox tab) to view and update `ContactMessage` submissions saved by [api/contact/route.ts](src/app/api/contact/route.ts)
+    - [ ] **3.3 Dynamic UI Polish & Production Cutover**
+      - [ ] [HeroRoutineGrid.tsx](src/components/public/HeroRoutineGrid.tsx) & [globals.css](src/app/globals.css#L74-L82): implement the homepage hero swap glide animation + `prefers-reduced-motion` support
+      - [ ] [middleware.ts](middleware.ts#L19-L23): remove `MOCK_UI === "true"` bypass once real auth + domain APIs are wired
+      - [ ] [jwt.ts](src/lib/auth/jwt.ts#L10): remove hardcoded fallback JWT secret
+      - [ ] [robots.ts](src/app/robots.ts#L9) & [sitemap.ts](src/app/sitemap.ts#L4): disallow all protected routes (`/routine`, `/requests`, `/swaps`, `/notifications`, `/profile`, `/verify-email`, `/reset-password`) and align `APP_URL`
+      - [ ] Delete retired mock store (`src/lib/mock/store.tsx`, `admin-store.tsx`, `seed.ts`, `admin-seed.ts`, `api.ts`, `admin-api.ts`) once all pages use real APIs
+
+  - [ ] **4. Secondary Cleanup & Lint Fixes** *(non-blocking cleanup alongside or after dynamic migration)*
+    - [ ] **Responsive & Interactive Component Fixes:**
+      - [ ] [RoutineGrid.tsx](src/components/app/RoutineGrid.tsx#L59) & [L183](src/components/app/RoutineGrid.tsx#L183): fix `compact={true}` hiding the entire grid on mobile (`<768px`), and include `ghostBlocks` in mobile empty-day check ([L168-L175](src/components/app/RoutineGrid.tsx#L168-L175))
+      - [ ] [Toast.tsx](src/components/app/Toast.tsx#L50): prevent overlap with `MobileBottomTabs` on mobile
+      - [ ] Dropdowns & Modals: add outside-click + `Escape` handling on [Navbar.tsx](src/components/public/Navbar.tsx), [NavigationShell.tsx](src/components/app/NavigationShell.tsx), [AdminShell.tsx](src/components/admin/AdminShell.tsx), [routine/page.tsx](src/app/%28app%29/routine/page.tsx), and [TypeToConfirmDialog.tsx](src/components/admin/TypeToConfirmDialog.tsx); fix mobile `AdminMobileDrawer` sub-route highlighting
+      - [ ] [error.tsx](src/app/error.tsx): replace broken undefined Tailwind classes (`bg-bg`, `text-text`, `bg-primary`, etc.) with `paper`/`ink`/`pine`/`signal`
+    - [ ] **Dead Template Code & Assets:**
+      - [ ] Remove unused legacy components: [AppSidebar.tsx](src/components/dashboard/AppSidebar.tsx), [AppTopBar.tsx](src/components/dashboard/AppTopBar.tsx), [FaqItem.tsx](src/components/public/FaqItem.tsx), [FeatureCard.tsx](src/components/public/FeatureCard.tsx), [Section.tsx](src/components/public/Section.tsx), [StepCard.tsx](src/components/public/StepCard.tsx), [SwapCycleIllustration.tsx](src/components/public/SwapCycleIllustration.tsx), [button.tsx](src/components/ui/button.tsx)
+      - [ ] Remove unused Redux boilerplate ([StoreProvider.tsx](src/lib/redux/StoreProvider.tsx), [apiSlice.ts](src/lib/redux/services/apiSlice.ts), [counterSlice.ts](src/lib/redux/slices/counterSlice.ts), [store.ts](src/lib/redux/store.ts), [hooks.ts](src/lib/redux/hooks.ts)), unused [db.ts](src/lib/db.ts), unused [swagger.ts](src/lib/swagger.ts), and starter SVGs in `public/`
+    - [ ] **ESLint (30 errors, 114 warnings) & `UI_GUIDELINES.md` Compliance:**
+      - [ ] Fix React hook/purity errors (`admin/settings/page.tsx`, `TypeToConfirmDialog.tsx`, `StoreProvider.tsx`, `AppSidebar.tsx`, `admin-api.ts`) and `@typescript-eslint/no-explicit-any` + unused imports across `src/`
+      - [ ] Align `UI_GUIDELINES.md` tokens (replace raw hex values, remove banned `uppercase tracking-wider`, non-hero `shadow-*`, `font-mono` labels, `·` / `→` / `↗`, and add `htmlFor`/`id` bindings)

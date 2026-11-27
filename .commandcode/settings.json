@@ -1,0 +1,26 @@
+{
+  "permissions": {
+    "allow": [
+      "Shell(git status --short && echo \"---ENV---\" && dir /b .env* 2>nul && echo \"---GEN---\" && (if exist src\\generated (echo generated-present) else (echo generated-MISSING)))",
+      "Shell(if:*)",
+      "Shell(else:*)",
+      "powershell",
+      "Shell(npm:*)",
+      "Shell(npx prisma generate --config prisma7.config.ts)",
+      "Shell(npx prisma db push --config prisma7.config.ts --skip-generate)",
+      "Shell(npx prisma db push --config prisma7.config.ts)",
+      "Shell(npx tsx prisma/seed.ts)",
+      "Shell(dir node_modules\\tsx /b 2>nul & echo --- & dir node_modules\\dotenv /b 2>nul & echo --- & dir node_modules\\.bin\\tsx* /b 2>nul)",
+      "Shell(findstr:*)",
+      "Shell(node -e \"try{console.log(require.resolve('tsx/package.json'))}catch(e){console.log('tsx NOT resolvable')}; try{console.log(require.resolve('dotenv/package.json'))}catch(e){console.log('dotenv NOT resolvable')}\")",
+      "Shell(node -e \"const fs=require('fs'); for (const p of ['tsx','dotenv','.bin/tsx','.bin/tsx.cmd','.bin/tsx.ps1']) console.log(p, fs.existsSync('node_modules/'+p));\")",
+      "Shell(set:*)",
+      "Shell(node_modules.bintsx.cmd:*)",
+      "Shell(type:*)",
+      "Shell(node_modules.bintsc.cmd:*)",
+      "Shell(more:*)"
+    ],
+    "deny": [],
+    "defaultMode": "default"
+  }
+}

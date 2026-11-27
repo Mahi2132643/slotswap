@@ -136,7 +136,7 @@ function RequestsTableContent() {
 
                       <td className="py-2.5 px-3">
                         <div className="flex items-center gap-1.5 flex-wrap">
-                          {r.wantedSections.map((w) => (
+                          {r.wantedSections.map((w: any) => (
                             <span
                               key={w.id}
                               className="px-1.5 py-0.2 rounded bg-[#F4F6F3] border border-[#16231F]/10 text-[11px] tabular-nums"

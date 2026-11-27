@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useState } from "react";
-import { AdminStoreProvider } from "@/lib/mock/admin-store";
 import { ToastProvider } from "@/components/app/Toast";
 import { AdminSidebar, AdminTopBar, AdminMobileDrawer } from "@/components/admin/AdminShell";
 import { Menu } from "lucide-react";
@@ -14,9 +13,8 @@ export default function AdminLayout({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   return (
-    <AdminStoreProvider>
-      <ToastProvider>
-        <div className="min-h-screen flex bg-[#F4F6F3] text-[#16231F] font-body">
+    <ToastProvider>
+      <div className="min-h-screen flex bg-[#F4F6F3] text-[#16231F] font-body">
           {/* Desktop Sidebar (>= lg) */}
           <AdminSidebar />
 
@@ -30,12 +28,11 @@ export default function AdminLayout({
           </div>
 
           {/* Mobile Drawer */}
-          <AdminMobileDrawer
-            open={mobileMenuOpen}
-            onClose={() => setMobileMenuOpen(false)}
-          />
-        </div>
-      </ToastProvider>
-    </AdminStoreProvider>
+        <AdminMobileDrawer
+          open={mobileMenuOpen}
+          onClose={() => setMobileMenuOpen(false)}
+        />
+      </div>
+    </ToastProvider>
   );
 }

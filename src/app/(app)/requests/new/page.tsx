@@ -94,7 +94,6 @@ function NewRequestForm() {
     postRequest({
       heldSection,
       wantedSections: wanted,
-      status: "OPEN",
       preferredDays,
       preferredTimeRange,
       allowMultiWaySwaps,

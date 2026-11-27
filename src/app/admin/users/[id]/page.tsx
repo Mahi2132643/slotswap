@@ -80,7 +80,7 @@ function UserDetailContent({ id }: { id: string }) {
     );
   }
 
-  const isSelf = user.id === currentAdmin.id;
+  const isSelf = user.id === currentAdmin?.id;
 
   return (
     <div className="space-y-6 text-left">

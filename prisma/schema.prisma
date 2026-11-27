@@ -7,6 +7,7 @@ datasource db {
   provider = "postgresql"
 }
 
+// ---------- Auth Enums ----------
 enum Role {
   STUDENT
   ADMIN
@@ -34,28 +35,125 @@ enum TokenType {
   PASSWORD_RESET
 }
 
+// ---------- Domain Enums ----------
+enum DayOfWeek {
+  SUN
+  MON
+  TUE
+  WED
+  THU
+  FRI
+  SAT
+}
+
+enum TermStatus {
+  ACTIVE
+  UPCOMING
+  ENDED
+}
+
+enum RequestStatus {
+  OPEN
+  MATCHED
+  AWAITING_CONFIRMATION
+  COMPLETED
+  CANCELLED
+}
+
+enum SwapType {
+  TWO_WAY
+  THREE_WAY
+}
+
+enum SwapStatus {
+  AWAITING_CONFIRMATION
+  CONFIRMED
+  COMPLETED
+  DECLINED
+  CANCELLED
+  EXPIRED
+}
+
+enum ParticipantStatus {
+  WAITING
+  CONFIRMED
+  DECLINED
+}
+
+enum NotificationType {
+  MATCH_FOUND
+  CONFIRMATION_NEEDED
+  PARTNER_CONFIRMED
+  SWAP_COMPLETED
+  CHAIN_CANCELLED
+  DEADLINE_REMINDER
+}
+
+enum AuditTargetType {
+  USER
+  SWAP
+  COURSE
+  SECTION
+  TERM
+  DEPARTMENT
+  SETTINGS
+}
+
+enum AuditActionType {
+  USER_ROLE_CHANGED
+  USER_SUSPENDED
+  USER_REACTIVATED
+  USER_DELETED
+  USER_SESSIONS_REVOKED
+  USER_STUDENT_ID_CHANGED
+  COURSE_CREATED
+  COURSE_UPDATED
+  COURSE_DELETED
+  SECTION_CREATED
+  SECTION_UPDATED
+  SECTION_DELETED
+  SECTIONS_IMPORTED
+  SWAP_FORCE_CANCELLED
+  SETTINGS_CHANGED
+  SWAP_WINDOW_OPENED
+  SWAP_WINDOW_CLOSED
+  TERM_CREATED
+  TERM_ACTIVATED
+  DEPARTMENT_CREATED
+  DEPARTMENT_UPDATED
+  DEPARTMENT_DELETED
+}
+
+// ---------- Auth Models ----------
 model Department {
-  id        String    @id @default(cuid())
-  code      String    @unique
+  id        String   @id @default(cuid())
+  code      String   @unique
   name      String
   profiles  Profile[]
-  createdAt DateTime  @default(now())
+  courses   Course[]
+  createdAt DateTime @default(now())
 }
 
 model User {
-  id              String        @id @default(cuid())
-  email           String        @unique
-  emailVerifiedAt DateTime?
-  passwordHash    String
-  role            Role          @default(STUDENT)
-  status          AccountStatus @default(ACTIVE)
-  suspendedReason String?
-  lastLoginAt     DateTime?
-  createdAt       DateTime      @default(now())
-  updatedAt       DateTime      @updatedAt
-  profile         Profile?
-  sessions        Session[]
-  tokens          AuthToken[]
+  id               String            @id @default(cuid())
+  email            String            @unique
+  emailVerifiedAt  DateTime?
+  passwordHash     String
+  role             Role              @default(STUDENT)
+  status           AccountStatus     @default(ACTIVE)
+  suspendedReason  String?
+  lastLoginAt      DateTime?
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+  profile          Profile?
+  sessions         Session[]
+  tokens           AuthToken[]
+  enrollments      Enrollment[]
+  swapRequests     SwapRequest[]
+  swapParticipants SwapParticipant[]
+  declinedSwaps    SwapChain[]       @relation("DeclinedSwaps")
+  notifications    Notification[]
+  auditLogs        AuditLog[]
 }
 
 model Profile {
@@ -118,4 +216,224 @@ model ContactMessage {
   message   String
   status    String   @default("NEW")
   createdAt DateTime @default(now())
+}
+
+// ---------- Domain Models ----------
+model Term {
+  id                 String        @id @default(cuid())
+  name               String        @unique
+  status             TermStatus    @default(UPCOMING)
+  startDate          DateTime
+  endDate            DateTime
+  swapWindowOpen     Boolean       @default(false)
+  swapWindowOpensAt  DateTime
+  swapWindowClosesAt DateTime
+  sections           Section[]
+  enrollments        Enrollment[]
+  swapRequests       SwapRequest[]
+  swapChains         SwapChain[]
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+
+  @@index([status])
+}
+
+model Course {
+  id           String      @id @default(cuid())
+  code         String      @unique
+  title        String
+  departmentId String
+  department   Department  @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  credits      Int         @default(3)
+  color        String      @default("marker-blue")
+  sections     Section[]
+  swapChains   SwapChain[]
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  @@index([departmentId])
+}
+
+model Section {
+  id                  String              @id @default(cuid())
+  courseId            String
+  course              Course              @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  termId              String
+  term                Term                @relation(fields: [termId], references: [id], onDelete: Cascade)
+  sectionNumber       Int
+  facultyCode         String
+  facultyName         String?
+  room                String
+  totalSeats          Int
+  seatsLeft           Int
+  slots               SectionSlot[]
+  enrollments         Enrollment[]
+  heldInRequests      SwapRequest[]       @relation("HeldSection")
+  wantedInRequests    SwapRequestTarget[]
+  givingParticipants  SwapParticipant[]   @relation("GivingSection")
+  gettingParticipants SwapParticipant[]   @relation("GettingSection")
+  createdAt           DateTime            @default(now())
+  updatedAt           DateTime            @updatedAt
+
+  @@unique([courseId, termId, sectionNumber])
+  @@index([termId, courseId])
+}
+
+model SectionSlot {
+  id        String    @id @default(cuid())
+  sectionId String
+  section   Section   @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  day       DayOfWeek
+  slot      String
+
+  @@unique([sectionId, day, slot])
+  @@index([day, slot])
+}
+
+model Enrollment {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sectionId  String
+  section    Section  @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  termId     String
+  term       Term     @relation(fields: [termId], references: [id], onDelete: Cascade)
+  enrolledAt DateTime @default(now())
+
+  @@unique([userId, sectionId])
+  @@index([userId, termId])
+}
+
+model SwapRequest {
+  id                 String              @id @default(cuid())
+  userId             String
+  user               User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  termId             String
+  term               Term                @relation(fields: [termId], references: [id], onDelete: Cascade)
+  heldSectionId      String
+  heldSection        Section             @relation("HeldSection", fields: [heldSectionId], references: [id], onDelete: Cascade)
+  status             RequestStatus       @default(OPEN)
+  preferredDays      DayOfWeek[]         @default([])
+  preferredTimeRange TimeRange           @default(ANY)
+  allowMultiWaySwaps Boolean             @default(true)
+  matchedSwapId      String?
+  matchedSwap        SwapChain?          @relation(fields: [matchedSwapId], references: [id], onDelete: SetNull)
+  wantedTargets      SwapRequestTarget[]
+  events             SwapRequestEvent[]
+  participants       SwapParticipant[]
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
+
+  @@index([userId, status])
+  @@index([termId, status, heldSectionId])
+}
+
+model SwapRequestTarget {
+  requestId String
+  request   SwapRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  sectionId String
+  section   Section     @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  createdAt DateTime    @default(now())
+
+  @@id([requestId, sectionId])
+  @@index([sectionId])
+}
+
+model SwapRequestEvent {
+  id        String      @id @default(cuid())
+  requestId String
+  request   SwapRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  event     String
+  createdAt DateTime    @default(now())
+
+  @@index([requestId, createdAt])
+}
+
+model SwapChain {
+  id               String            @id @default(cuid())
+  termId           String
+  term             Term              @relation(fields: [termId], references: [id], onDelete: Cascade)
+  courseId         String
+  course           Course            @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  type             SwapType
+  status           SwapStatus        @default(AWAITING_CONFIRMATION)
+  expiresAt        DateTime
+  declinedByUserId String?
+  declinedByUser   User?             @relation("DeclinedSwaps", fields: [declinedByUserId], references: [id], onDelete: SetNull)
+  cancelReason     String?
+  participants     SwapParticipant[]
+  matchedRequests  SwapRequest[]
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+
+  @@index([termId, status])
+  @@index([status, expiresAt])
+}
+
+model SwapParticipant {
+  id               String            @id @default(cuid())
+  swapChainId      String
+  swapChain        SwapChain         @relation(fields: [swapChainId], references: [id], onDelete: Cascade)
+  userId           String
+  user             User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  requestId        String?
+  request          SwapRequest?      @relation(fields: [requestId], references: [id], onDelete: SetNull)
+  givingSectionId  String?
+  givingSection    Section?          @relation("GivingSection", fields: [givingSectionId], references: [id], onDelete: SetNull)
+  gettingSectionId String?
+  gettingSection   Section?          @relation("GettingSection", fields: [gettingSectionId], references: [id], onDelete: SetNull)
+  givingLabel      String
+  gettingLabel     String
+  status           ParticipantStatus @default(WAITING)
+  respondedAt      DateTime?
+
+  @@unique([swapChainId, userId])
+  @@index([userId, status])
+}
+
+model Notification {
+  id          String           @id @default(cuid())
+  userId      String
+  user        User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type        NotificationType
+  title       String
+  description String
+  link        String
+  isRead      Boolean          @default(false)
+  createdAt   DateTime         @default(now())
+
+  @@index([userId, isRead, createdAt])
+}
+
+model AuditLog {
+  id          String          @id @default(cuid())
+  actorId     String?
+  actor       User?           @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  actorName   String
+  actorRole   Role
+  action      AuditActionType
+  targetType  AuditTargetType
+  targetId    String?
+  targetLabel String
+  details     Json?
+  createdAt   DateTime        @default(now())
+
+  @@index([action, createdAt])
+  @@index([targetType, targetId])
+}
+
+model SystemSettings {
+  id                             String   @id @default("default")
+  confirmationTimeLimitHours     Int      @default(24)
+  maxChainLength                 Int      @default(3)
+  allowMultiWaySwapsGlobally     Boolean  @default(true)
+  maxOpenRequestsPerStudent      Int      @default(3)
+  pointsLostOnCancelAfterConfirm Int      @default(15)
+  pointsLostOnDecline            Int      @default(5)
+  minScoreForMatching            Int      @default(50)
+  allowedEmailDomains            String[] @default(["northsouth.edu", "alumni.northsouth.edu"])
+  requireVerifiedEmail           Boolean  @default(true)
+  sessionLengthDays              Int      @default(7)
+  reminderHoursBeforeExpiry      Int      @default(4)
+  updatedAt                      DateTime @updatedAt
 }
