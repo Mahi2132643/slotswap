@@ -21,13 +21,11 @@ import {
   ExternalLink,
   LogOut,
 } from "lucide-react";
-import { useAdminStore } from "@/lib/mock/admin-store";
 import { useToast } from "@/components/app/Toast";
 
 export function AdminSidebar() {
   const pathname = usePathname();
   const router = useRouter();
-  const { state, dispatch } = useAdminStore();
   const { toast } = useToast();
   const [realUser, setRealUser] = useState<{ name: string; email: string } | null>(null);
 
@@ -42,8 +40,8 @@ export function AdminSidebar() {
       .catch(() => {});
   }, []);
 
-  const displayName = realUser?.name || state.currentAdmin.name;
-  const displayEmail = realUser?.email || state.currentAdmin.email;
+  const displayName = realUser?.name || "Administrator";
+  const displayEmail = realUser?.email || "";
 
   const handleLogout = async () => {
     try {
@@ -89,11 +87,6 @@ export function AdminSidebar() {
       ],
     },
   ];
-
-  const handleResetData = () => {
-    dispatch({ type: "RESET_ADMIN_STORE" });
-    toast("Admin store reset to default seed");
-  };
 
   return (
     <aside className="hidden lg:flex flex-col w-64 border-r border-[#16231F]/15 bg-[#F4F6F3] shrink-0 min-h-screen sticky top-0 h-screen p-4 text-left justify-between overflow-y-auto">
@@ -157,15 +150,6 @@ export function AdminSidebar() {
 
       {/* Footer: User profile & demo actions */}
       <div className="pt-4 border-t border-[#16231F]/10 space-y-2">
-        <button
-          type="button"
-          onClick={handleResetData}
-          className="w-full flex items-center gap-2 px-3 py-1.5 rounded-[6px] text-[11px] font-medium text-[#16231F]/70 hover:bg-[#16231F]/5 transition"
-        >
-          <RotateCcw className="w-3.5 h-3.5" />
-          <span>Reset demo data</span>
-        </button>
-
         <div className="p-2.5 rounded-[8px] bg-white border border-[#16231F]/15">
           <p className="font-semibold text-xs text-[#16231F] truncate">
             {displayName}
@@ -190,10 +174,14 @@ export function AdminSidebar() {
 
 export function AdminTopBar({ onMenuClick }: { onMenuClick?: () => void }) {
   const router = useRouter();
-  const { state } = useAdminStore();
   const { toast } = useToast();
   const [menuOpen, setMenuOpen] = useState(false);
   const [realUser, setRealUser] = useState<{ name: string } | null>(null);
+  const [activeTerm, setActiveTerm] = useState<{
+    name: string;
+    swapWindowOpen: boolean;
+    swapWindowClosesAt: string;
+  } | null>(null);
 
   useEffect(() => {
     fetch("/api/users/me")
@@ -204,9 +192,16 @@ export function AdminTopBar({ onMenuClick }: { onMenuClick?: () => void }) {
         }
       })
       .catch(() => {});
+
+    fetch("/api/terms/active")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.term) setActiveTerm(data.term);
+      })
+      .catch(() => {});
   }, []);
 
-  const displayName = realUser?.name || state.currentAdmin.name;
+  const displayName = realUser?.name || "Administrator";
   const initials = displayName
     ? displayName
         .split(" ")
@@ -225,8 +220,6 @@ export function AdminTopBar({ onMenuClick }: { onMenuClick?: () => void }) {
     sessionStorage.clear();
     router.push("/login");
   };
-
-  const activeTerm = state.terms.find((t) => t.status === "ACTIVE") || state.terms[0];
 
   return (
     <header className="h-14 border-b border-[#16231F]/15 bg-white px-3 sm:px-6 flex items-center justify-between sticky top-0 z-20 text-left gap-2">

@@ -1,368 +1,417 @@
 "use client";
 
-import { useSearchParams } from "next/navigation";
-import { useEffect, useState } from "react";
-import { useAdminStore } from "./admin-store";
+import { useCallback, useEffect, useState } from "react";
+import { api } from "@/lib/client";
 import {
   AdminCourse,
   AdminUser,
   AnalyticsSummary,
   AuditEntry,
   Department,
-  ImportRow,
   SystemSettingsState,
   Term,
 } from "@/types/admin";
 import { Section, SwapChain, SwapRequest } from "@/types/domain";
 
-const MOCK_DELAY = 350;
+// ---------------------------------------------------------------------------
+// Real API-backed admin hooks, preserving the original hook contracts.
+// ---------------------------------------------------------------------------
 
-function useAdminMockQuery() {
-  const searchParams = useSearchParams();
-  const mock = searchParams.get("mock");
-  return {
-    isEmpty: mock === "empty",
-    isError: mock === "error",
-  };
+function useAsync<T>(fn: () => Promise<T>, deps: unknown[]) {
+  const [data, setData] = useState<T | undefined>(undefined);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const refetch = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      setData(await fn());
+    } catch (e: any) {
+      setError(e?.message || "Something went wrong");
+    } finally {
+      setLoading(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, deps);
+
+  useEffect(() => {
+    refetch();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [refetch]);
+
+  return { data, loading, error, refetch };
 }
 
-// MOCK: useAdminUsers
+// useAdminUsers
 export function useAdminUsers() {
-  const { state, dispatch } = useAdminStore();
-  const { isEmpty, isError } = useAdminMockQuery();
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    const t = setTimeout(() => setLoading(false), MOCK_DELAY);
-    return () => clearTimeout(t);
-  }, []);
+  const q = useAsync(() => api.get<{ items: AdminUser[]; total: number }>("/api/admin/users?pageSize=100"), []);
+  const me = useAsync(() => api.get<any>("/api/users/me"), []);
 
   return {
-    users: isEmpty ? [] : isError ? [] : state.users,
-    currentAdmin: state.currentAdmin,
-    loading,
-    error: isError ? "We couldn't load the users list." : null,
-    changeRole: (userId: string, newRole: "ADMIN" | "STUDENT") =>
-      dispatch({ type: "CHANGE_USER_ROLE", payload: { userId, newRole } }),
-    suspendUser: (userId: string, reason: string) =>
-      dispatch({ type: "SUSPEND_USER", payload: { userId, reason } }),
-    reactivateUser: (userId: string) =>
-      dispatch({ type: "REACTIVATE_USER", payload: { userId } }),
-    deleteUser: (userId: string) =>
-      dispatch({ type: "DELETE_USER", payload: { userId } }),
-    revokeSessions: (userId: string) =>
-      dispatch({ type: "REVOKE_USER_SESSIONS", payload: { userId } }),
-    updateStudentId: (userId: string, studentId: string) =>
-      dispatch({ type: "UPDATE_STUDENT_ID", payload: { userId, studentId } }),
+    users: q.data?.items ?? [],
+    total: q.data?.total ?? 0,
+    currentAdmin: me.data ?? null,
+    loading: q.loading,
+    error: q.error,
+    refetch: q.refetch,
+    changeRole: async (userId: string, newRole: "ADMIN" | "STUDENT") => {
+      await api.patch(`/api/admin/users/${userId}/role`, { role: newRole });
+      await q.refetch();
+    },
+    suspendUser: async (userId: string, reason: string) => {
+      await api.patch(`/api/admin/users/${userId}/status`, { status: "SUSPENDED", reason });
+      await q.refetch();
+    },
+    reactivateUser: async (userId: string) => {
+      await api.patch(`/api/admin/users/${userId}/status`, { status: "ACTIVE" });
+      await q.refetch();
+    },
+    deleteUser: async (userId: string) => {
+      await api.del(`/api/admin/users/${userId}`);
+      await q.refetch();
+    },
+    revokeSessions: async (userId: string) => {
+      await api.del(`/api/admin/users/${userId}/sessions`);
+    },
+    updateStudentId: async (userId: string, studentId: string) => {
+      await api.patch(`/api/admin/users/${userId}`, { studentId });
+      await q.refetch();
+    },
   };
 }
 
-// MOCK: useAdminUser(id)
+// useAdminUser(id)
 export function useAdminUser(id: string) {
-  const { state, dispatch } = useAdminStore();
-  const [loading, setLoading] = useState(true);
+  const q = useAsync(() => api.get<any>(`/api/admin/users/${id}`), [id]);
+  const sessions = useAsync(() => api.get<any[]>(`/api/admin/users/${id}/sessions`), [id]);
 
-  useEffect(() => {
-    const t = setTimeout(() => setLoading(false), MOCK_DELAY);
-    return () => clearTimeout(t);
-  }, [id]);
-
-  const user = state.users.find((u) => u.id === id);
-  const userRequests = state.requests.filter((r) => r.heldSection && user?.name === "Tanvir Hasan"); // Tanvir Hasan owns the mock requests
-  const userSwaps = state.swaps.filter((s) => s.participants.some((p) => p.id === user?.id || (user?.id === "user-tanvir" && p.isYou)));
-  const userAudits = state.auditLogs.filter((a) => a.targetId === id || a.targetLabel.includes(user?.name || ""));
+  const user = q.data
+    ? ({
+        id: q.data.id,
+        name: q.data.name ?? "",
+        email: q.data.email,
+        isEmailVerified: !!q.data.emailVerifiedAt,
+        studentId: q.data.studentId ?? undefined,
+        departmentCode: q.data.department?.code ?? "",
+        batch: q.data.batch ?? "",
+        role: q.data.role,
+        status: q.data.status,
+        suspendedReason: q.data.suspendedReason ?? undefined,
+        phone: q.data.phone ?? "",
+        contactVisibility: q.data.contactVisibility ?? "HIDDEN",
+        reliability: q.data.reliabilityScore ?? 100,
+        swapsCompleted: q.data.totalSwapsCompleted ?? 0,
+        swapsCancelled: q.data.totalSwapsCancelled ?? 0,
+        preferredDays: q.data.preferredDays ?? [],
+        preferredTimeRange: q.data.preferredTimeRange ?? "ANY",
+        allowMultiWaySwaps: q.data.allowMultiWaySwaps ?? true,
+        notifyByEmail: q.data.notifyByEmail ?? true,
+        notifyInApp: q.data.notifyInApp ?? true,
+        createdAt: q.data.createdAt,
+        lastLoginAt: q.data.lastLoginAt ?? "",
+        sessions: sessions.data ?? [],
+      } as AdminUser)
+    : undefined;
 
   return {
     user,
-    userRequests,
-    userSwaps,
-    userAudits,
-    currentAdmin: state.currentAdmin,
-    loading,
-    changeRole: (newRole: "ADMIN" | "STUDENT") =>
-      dispatch({ type: "CHANGE_USER_ROLE", payload: { userId: id, newRole } }),
-    suspendUser: (reason: string) =>
-      dispatch({ type: "SUSPEND_USER", payload: { userId: id, reason } }),
-    reactivateUser: () =>
-      dispatch({ type: "REACTIVATE_USER", payload: { userId: id } }),
-    deleteUser: () =>
-      dispatch({ type: "DELETE_USER", payload: { userId: id } }),
-    revokeSessions: () =>
-      dispatch({ type: "REVOKE_USER_SESSIONS", payload: { userId: id } }),
-    updateStudentId: (studentId: string) =>
-      dispatch({ type: "UPDATE_STUDENT_ID", payload: { userId: id, studentId } }),
+    userRequests: [] as SwapRequest[],
+    userSwaps: [] as SwapChain[],
+    userAudits: [] as AuditEntry[],
+    currentAdmin: null as AdminUser | null,
+    loading: q.loading,
+    error: q.error,
+    refetch: q.refetch,
+    changeRole: async (newRole: "ADMIN" | "STUDENT") => {
+      await api.patch(`/api/admin/users/${id}/role`, { role: newRole });
+      await q.refetch();
+    },
+    suspendUser: async (reason: string) => {
+      await api.patch(`/api/admin/users/${id}/status`, { status: "SUSPENDED", reason });
+      await q.refetch();
+    },
+    reactivateUser: async () => {
+      await api.patch(`/api/admin/users/${id}/status`, { status: "ACTIVE" });
+      await q.refetch();
+    },
+    deleteUser: async () => {
+      await api.del(`/api/admin/users/${id}`);
+    },
+    revokeSessions: async () => {
+      await api.del(`/api/admin/users/${id}/sessions`);
+      await sessions.refetch();
+    },
+    updateStudentId: async (studentId: string) => {
+      await api.patch(`/api/admin/users/${id}`, { studentId });
+      await q.refetch();
+    },
   };
 }
 
-// MOCK: useAdminSwaps
+// useAdminSwaps
 export function useAdminSwaps() {
-  const { state, dispatch } = useAdminStore();
-  const { isEmpty, isError } = useAdminMockQuery();
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    const t = setTimeout(() => setLoading(false), MOCK_DELAY);
-    return () => clearTimeout(t);
-  }, []);
-
+  const q = useAsync(() => api.get<SwapChain[]>("/api/admin/swaps"), []);
   return {
-    swaps: isEmpty ? [] : isError ? [] : state.swaps,
-    loading,
-    error: isError ? "We couldn't load the swaps." : null,
-    forceCancelSwap: (swapId: string, reason: string) =>
-      dispatch({ type: "FORCE_CANCEL_SWAP", payload: { swapId, reason } }),
+    swaps: q.data ?? [],
+    loading: q.loading,
+    error: q.error,
+    refetch: q.refetch,
+    forceCancelSwap: async (swapId: string, reason: string) => {
+      await api.post(`/api/admin/swaps/${swapId}/force-cancel`, { reason });
+      await q.refetch();
+    },
   };
 }
 
-// MOCK: useAdminSwap(id)
+// useAdminSwap(id)
 export function useAdminSwap(id: string) {
-  const { state, dispatch } = useAdminStore();
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    const t = setTimeout(() => setLoading(false), MOCK_DELAY);
-    return () => clearTimeout(t);
-  }, [id]);
-
-  const swap = state.swaps.find((s) => s.id === id);
-
+  const q = useAsync(() => api.get<SwapChain>(`/api/admin/swaps/${id}`), [id]);
   return {
-    swap,
-    loading,
-    forceCancelSwap: (reason: string) =>
-      dispatch({ type: "FORCE_CANCEL_SWAP", payload: { swapId: id, reason } }),
+    swap: q.data,
+    loading: q.loading,
+    error: q.error,
+    refetch: q.refetch,
+    forceCancelSwap: async (reason: string) => {
+      await api.post(`/api/admin/swaps/${id}/force-cancel`, { reason });
+      await q.refetch();
+    },
   };
 }
 
-// MOCK: useAdminRequests
+// useAdminRequests
 export function useAdminRequests() {
-  const { state } = useAdminStore();
-  const { isEmpty, isError } = useAdminMockQuery();
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    const t = setTimeout(() => setLoading(false), MOCK_DELAY);
-    return () => clearTimeout(t);
-  }, []);
-
+  const q = useAsync(() => api.get<any[]>("/api/admin/requests"), []);
   return {
-    requests: isEmpty ? [] : isError ? [] : state.requests,
-    loading,
-    error: isError ? "We couldn't load the requests." : null,
+    requests: q.data ?? [],
+    loading: q.loading,
+    error: q.error,
+    refetch: q.refetch,
   };
 }
 
-// MOCK: useAdminDepartments
+// useAdminDepartments
 export function useAdminDepartments() {
-  const { state, dispatch } = useAdminStore();
-  const { isEmpty, isError } = useAdminMockQuery();
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    const t = setTimeout(() => setLoading(false), MOCK_DELAY);
-    return () => clearTimeout(t);
-  }, []);
-
+  const q = useAsync(() => api.get<Department[]>("/api/admin/departments"), []);
   return {
-    departments: isEmpty ? [] : isError ? [] : state.departments,
-    loading,
-    error: isError ? "We couldn't load the departments." : null,
-    addDepartment: (code: string, name: string) =>
-      dispatch({ type: "ADD_DEPARTMENT", payload: { code, name } }),
-    updateDepartment: (id: string, name: string) =>
-      dispatch({ type: "UPDATE_DEPARTMENT", payload: { id, name } }),
-    deleteDepartment: (id: string) =>
-      dispatch({ type: "DELETE_DEPARTMENT", payload: { id } }),
+    departments: q.data ?? [],
+    loading: q.loading,
+    error: q.error,
+    refetch: q.refetch,
+    addDepartment: async (code: string, name: string) => {
+      await api.post("/api/admin/departments", { code, name });
+      await q.refetch();
+    },
+    updateDepartment: async (id: string, name: string) => {
+      await api.patch(`/api/admin/departments/${id}`, { name });
+      await q.refetch();
+    },
+    deleteDepartment: async (id: string) => {
+      await api.del(`/api/admin/departments/${id}`);
+      await q.refetch();
+    },
   };
 }
 
-// MOCK: useAdminCourses
+// useAdminCourses
 export function useAdminCourses() {
-  const { state, dispatch } = useAdminStore();
-  const { isEmpty, isError } = useAdminMockQuery();
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    const t = setTimeout(() => setLoading(false), MOCK_DELAY);
-    return () => clearTimeout(t);
-  }, []);
-
+  const q = useAsync(() => api.get<AdminCourse[]>("/api/admin/courses"), []);
+  const depts = useAsync(() => api.get<Department[]>("/api/admin/departments"), []);
   return {
-    courses: isEmpty ? [] : isError ? [] : state.courses,
-    sections: state.sections,
-    departments: state.departments,
-    loading,
-    error: isError ? "We couldn't load the courses." : null,
-    addCourse: (course: Omit<AdminCourse, "id" | "sectionsCount" | "openRequestsCount" | "color">) =>
-      dispatch({ type: "ADD_COURSE", payload: course }),
-    updateCourse: (id: string, title: string, credits: number) =>
-      dispatch({ type: "UPDATE_COURSE", payload: { id, title, credits } }),
-    deleteCourse: (id: string) =>
-      dispatch({ type: "DELETE_COURSE", payload: { id } }),
+    courses: q.data ?? [],
+    sections: [] as Section[],
+    departments: depts.data ?? [],
+    loading: q.loading,
+    error: q.error,
+    refetch: q.refetch,
+    addCourse: async (course: {
+      code: string;
+      title: string;
+      departmentCode: string;
+      credits: number;
+    }) => {
+      const dept = (depts.data ?? []).find((d) => d.code === course.departmentCode);
+      if (!dept) throw new Error("Department not found");
+      await api.post("/api/admin/courses", {
+        code: course.code,
+        title: course.title,
+        departmentId: dept.id,
+        credits: course.credits,
+      });
+      await q.refetch();
+    },
+    updateCourse: async (id: string, title: string, credits: number) => {
+      await api.patch(`/api/admin/courses/${id}`, { title, credits });
+      await q.refetch();
+    },
+    deleteCourse: async (id: string) => {
+      await api.del(`/api/admin/courses/${id}`);
+      await q.refetch();
+    },
   };
 }
 
-// MOCK: useAdminCourse(id)
+// useAdminCourse(id)
 export function useAdminCourse(id: string) {
-  const { state, dispatch } = useAdminStore();
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    const t = setTimeout(() => setLoading(false), MOCK_DELAY);
-    return () => clearTimeout(t);
-  }, [id]);
-
-  const course = state.courses.find((c) => c.id === id);
-  const sections = state.sections.filter((s) => s.courseCode === course?.code);
-  const terms = state.terms;
+  const courseQ = useAsync(() => api.get<AdminCourse>(`/api/admin/courses/${id}`), [id]);
+  const sectionsQ = useAsync(() => api.get<Section[]>(`/api/admin/sections?courseId=${id}`), [id]);
+  const termsQ = useAsync(() => api.get<Term[]>("/api/admin/terms"), []);
 
   return {
-    course,
-    sections,
-    terms,
-    loading,
-    updateCourse: (title: string, credits: number) =>
-      dispatch({ type: "UPDATE_COURSE", payload: { id, title, credits } }),
-    deleteCourse: () =>
-      dispatch({ type: "DELETE_COURSE", payload: { id } }),
-    addSection: (sec: Omit<Section, "id">) =>
-      dispatch({ type: "ADD_SECTION", payload: sec }),
-    updateSection: (sectionId: string, updates: Partial<Section>) =>
-      dispatch({ type: "UPDATE_SECTION", payload: { id: sectionId, updates } }),
-    deleteSection: (sectionId: string) =>
-      dispatch({ type: "DELETE_SECTION", payload: { id: sectionId } }),
+    course: courseQ.data,
+    sections: (sectionsQ.data ?? []).map((s) => ({ ...s, courseCode: courseQ.data?.code ?? s.courseCode })),
+    terms: termsQ.data ?? [],
+    loading: courseQ.loading || sectionsQ.loading,
+    error: courseQ.error,
+    refetch: () => {
+      courseQ.refetch();
+      sectionsQ.refetch();
+    },
+    updateCourse: async (title: string, credits: number) => {
+      await api.patch(`/api/admin/courses/${id}`, { title, credits });
+      await courseQ.refetch();
+    },
+    deleteCourse: async () => {
+      await api.del(`/api/admin/courses/${id}`);
+    },
+    addSection: async (sec: any) => {
+      const term = (termsQ.data ?? []).find((t) => t.status === "ACTIVE") ?? termsQ.data?.[0];
+      await api.post("/api/admin/sections", {
+        courseId: id,
+        termId: term?.id,
+        sectionNumber: sec.sectionNumber,
+        facultyCode: sec.faculty,
+        facultyName: sec.faculty,
+        room: sec.room,
+        totalSeats: sec.totalSeats,
+        slots: sec.schedule,
+      });
+      await sectionsQ.refetch();
+    },
+    updateSection: async (sectionId: string, updates: any) => {
+      await api.patch(`/api/admin/sections/${sectionId}`, {
+        ...(updates.faculty ? { facultyCode: updates.faculty } : {}),
+        ...(updates.room ? { room: updates.room } : {}),
+        ...(updates.totalSeats ? { totalSeats: updates.totalSeats } : {}),
+      });
+      await sectionsQ.refetch();
+    },
+    deleteSection: async (sectionId: string) => {
+      await api.del(`/api/admin/sections/${sectionId}`);
+      await sectionsQ.refetch();
+    },
   };
 }
 
-// MOCK: useAdminTerms
+// useAdminTerms
 export function useAdminTerms() {
-  const { state, dispatch } = useAdminStore();
-  const { isEmpty, isError } = useAdminMockQuery();
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    const t = setTimeout(() => setLoading(false), MOCK_DELAY);
-    return () => clearTimeout(t);
-  }, []);
-
+  const q = useAsync(() => api.get<Term[]>("/api/admin/terms"), []);
   return {
-    terms: isEmpty ? [] : isError ? [] : state.terms,
-    loading,
-    error: isError ? "We couldn't load the terms." : null,
-    toggleSwapWindow: (termId: string, isOpen: boolean) =>
-      dispatch({ type: "TOGGLE_SWAP_WINDOW", payload: { termId, isOpen } }),
-    setActiveTerm: (termId: string) =>
-      dispatch({ type: "SET_ACTIVE_TERM", payload: { termId } }),
-    createTerm: (term: Omit<Term, "id" | "status" | "swapWindowOpen">) =>
-      dispatch({ type: "CREATE_TERM", payload: term }),
+    terms: q.data ?? [],
+    loading: q.loading,
+    error: q.error,
+    refetch: q.refetch,
+    toggleSwapWindow: async (termId: string, isOpen: boolean) => {
+      await api.patch(`/api/admin/terms/${termId}`, { swapWindowOpen: isOpen });
+      await q.refetch();
+    },
+    setActiveTerm: async (termId: string) => {
+      await api.patch(`/api/admin/terms/${termId}`, { status: "ACTIVE" });
+      await q.refetch();
+    },
+    createTerm: async (term: { name: string; startDate: string; endDate: string; swapWindowOpensAt?: string; swapWindowClosesAt?: string }) => {
+      await api.post("/api/admin/terms", {
+        name: term.name,
+        startDate: term.startDate,
+        endDate: term.endDate,
+        swapWindowOpensAt: term.swapWindowOpensAt ?? `${term.startDate}T08:00:00.000Z`,
+        swapWindowClosesAt: term.swapWindowClosesAt ?? `${term.endDate}T18:00:00.000Z`,
+      });
+      await q.refetch();
+    },
+    updateTerm: async (termId: string, data: any) => {
+      await api.patch(`/api/admin/terms/${termId}`, data);
+      await q.refetch();
+    },
   };
 }
 
-// MOCK: useAdminSettings
+// useAdminSettings
 export function useAdminSettings() {
-  const { state, dispatch } = useAdminStore();
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    const t = setTimeout(() => setLoading(false), MOCK_DELAY);
-    return () => clearTimeout(t);
-  }, []);
-
+  const q = useAsync(() => api.get<SystemSettingsState>("/api/admin/settings"), []);
+  const fallback: SystemSettingsState = {
+    confirmationTimeLimitHours: 24,
+    maxChainLength: 3,
+    allowMultiWaySwapsGlobally: true,
+    maxOpenRequestsPerStudent: 3,
+    pointsLostOnCancelAfterConfirm: 15,
+    pointsLostOnDecline: 5,
+    minScoreForMatching: 50,
+    allowedEmailDomains: ["northsouth.edu", "alumni.northsouth.edu"],
+    requireVerifiedEmail: true,
+    sessionLengthDays: 7,
+    reminderHoursBeforeExpiry: 4,
+  };
   return {
-    settings: state.settings,
-    loading,
-    updateSettings: (updates: Partial<SystemSettingsState>) =>
-      dispatch({ type: "UPDATE_SETTINGS", payload: updates }),
-    resetToDefaults: () =>
-      dispatch({ type: "RESET_SETTINGS_DEFAULT" }),
+    settings: q.data ?? fallback,
+    loading: q.loading,
+    error: q.error,
+    refetch: q.refetch,
+    updateSettings: async (updates: Partial<SystemSettingsState>) => {
+      await api.patch("/api/admin/settings", updates);
+      await q.refetch();
+    },
+    resetToDefaults: async () => {
+      await api.patch("/api/admin/settings", {
+        confirmationTimeLimitHours: 24,
+        maxChainLength: 3,
+        allowMultiWaySwapsGlobally: true,
+        maxOpenRequestsPerStudent: 3,
+        pointsLostOnCancelAfterConfirm: 15,
+        pointsLostOnDecline: 5,
+        minScoreForMatching: 50,
+        allowedEmailDomains: ["northsouth.edu", "alumni.northsouth.edu"],
+        requireVerifiedEmail: true,
+        sessionLengthDays: 7,
+        reminderHoursBeforeExpiry: 4,
+      });
+      await q.refetch();
+    },
   };
 }
 
-// MOCK: useAdminAuditLogs
+// useAdminAuditLogs
 export function useAdminAuditLogs() {
-  const { state } = useAdminStore();
-  const { isEmpty, isError } = useAdminMockQuery();
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    const t = setTimeout(() => setLoading(false), MOCK_DELAY);
-    return () => clearTimeout(t);
-  }, []);
-
+  const q = useAsync(() => api.get<{ items: AuditEntry[]; total: number }>("/api/admin/audit-logs?pageSize=200"), []);
   return {
-    logs: isEmpty ? [] : isError ? [] : state.auditLogs,
-    loading,
-    error: isError ? "We couldn't load the audit logs." : null,
+    logs: q.data?.items ?? [],
+    total: q.data?.total ?? 0,
+    loading: q.loading,
+    error: q.error,
+    refetch: q.refetch,
   };
 }
 
-// MOCK: useAdminAnalytics
+// useAdminAnalytics
 export function useAdminAnalytics(rangeDays = 30): {
   analytics: AnalyticsSummary;
   loading: boolean;
 } {
-  const { state } = useAdminStore();
-  const [loading, setLoading] = useState(true);
+  const q = useAsync(() => api.get<AnalyticsSummary>(`/api/admin/analytics?days=${rangeDays}`), [rangeDays]);
 
-  useEffect(() => {
-    const t = setTimeout(() => setLoading(false), MOCK_DELAY);
-    return () => clearTimeout(t);
-  }, [rangeDays]);
-
-  // Construct deterministic analytics from current state
-  const swapsByDay = Array.from({ length: Math.min(rangeDays, 30) }).map((_, i) => {
-    const d = new Date(Date.now() - (rangeDays - 1 - i) * 86400000);
-    const dateStr = `${d.getMonth() + 1}/${d.getDate()}`;
-    const count = (i * 3 + (i % 4) * 2) % 11 + 2;
-    return { date: dateStr, count };
-  });
-
-  const funnel = {
-    requestsCreated: 142,
-    matched: 98,
-    confirmed: 82,
-    completed: 76,
-    cancelled: 14,
-    expired: 8,
+  const empty: AnalyticsSummary = {
+    swapsByDay: [],
+    funnel: { requestsCreated: 0, matched: 0, confirmed: 0, completed: 0, cancelled: 0, expired: 0 },
+    mostRequestedSections: [],
+    unmetDemandCourses: [],
+    swapTypeSplit: { twoWay: 0, threeWay: 0 },
+    reliabilityDistribution: [],
   };
 
-  const mostRequestedSections = [
-    { courseCode: "CSE327", sectionNumber: 2, requestCount: 22, capacity: 35 },
-    { courseCode: "CSE327", sectionNumber: 5, requestCount: 18, capacity: 35 },
-    { courseCode: "CSE311", sectionNumber: 3, requestCount: 16, capacity: 35 },
-    { courseCode: "MAT216", sectionNumber: 1, requestCount: 14, capacity: 40 },
-    { courseCode: "CSE465", sectionNumber: 1, requestCount: 12, capacity: 35 },
-  ];
+  return { analytics: q.data ?? empty, loading: q.loading };
+}
 
-  const unmetDemandCourses = [
-    { courseCode: "CSE327", openRequests: 14, fullSectionsCount: 2 },
-    { courseCode: "CSE465", openRequests: 12, fullSectionsCount: 3 },
-    { courseCode: "CSE225", openRequests: 11, fullSectionsCount: 2 },
-    { courseCode: "CSE373", openRequests: 9, fullSectionsCount: 1 },
-    { courseCode: "CSE311", openRequests: 8, fullSectionsCount: 1 },
-  ];
-
-  const swapTypeSplit = {
-    twoWay: 48,
-    threeWay: 28,
-  };
-
-  const reliabilityDistribution = [
-    { range: "90-100%", count: 32 },
-    { range: "80-89%", count: 10 },
-    { range: "70-79%", count: 4 },
-    { range: "< 70%", count: 2 },
-  ];
-
-  return {
-    analytics: {
-      swapsByDay,
-      funnel,
-      mostRequestedSections,
-      unmetDemandCourses,
-      swapTypeSplit,
-      reliabilityDistribution,
-    },
-    loading,
-  };
+// useAdminOverview (new)
+export function useAdminOverview() {
+  return useAsync(() => api.get<any>("/api/admin/overview"), []);
 }

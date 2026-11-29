@@ -1,9 +1,9 @@
 "use client";
 
-import { useSearchParams } from "next/navigation";
-import { useEffect, useState } from "react";
-import { useMockStore } from "./store";
+import { useCallback, useEffect, useState } from "react";
+import { api } from "@/lib/client";
 import {
+  DayOfWeek,
   Enrollment,
   Section,
   StudentNotification,
@@ -13,212 +13,301 @@ import {
   UserSession,
 } from "@/types/domain";
 
-const MOCK_DELAY = 350; // ms
+// ---------------------------------------------------------------------------
+// Real API-backed hooks. These preserve the original hook contracts from the
+// mock layer so page components consume live database data unchanged.
+// ---------------------------------------------------------------------------
 
-// Helper to simulate delay and check mock query params
-function useMockQueryState() {
-  const searchParams = useSearchParams();
-  const mockParam = searchParams.get("mock");
+// Shape returned by /api/users/me
+type MeResponse = {
+  id: string;
+  email: string;
+  emailVerifiedAt: string | null;
+  role: string;
+  name: string | null;
+  studentId: string | null;
+  department: { id: string; code: string; name: string } | null;
+  batch: string | null;
+  phone: string | null;
+  contactVisibility: "HIDDEN" | "AFTER_CONFIRMATION";
+  preferredDays: string[];
+  preferredTimeRange: string;
+  allowMultiWaySwaps: boolean;
+  notifyByEmail: boolean;
+  notifyInApp: boolean;
+  reliabilityScore: number;
+  totalSwapsCompleted: number;
+  totalSwapsCancelled: number;
+};
+
+type Dept = { id: string; code: string; name: string };
+
+function meToStudent(me: MeResponse): StudentProfile {
   return {
-    isEmpty: mockParam === "empty",
-    isError: mockParam === "error",
+    name: me.name ?? "",
+    email: me.email,
+    isEmailVerified: !!me.emailVerifiedAt,
+    studentId: me.studentId ?? "",
+    department: me.department?.code ?? "",
+    batch: me.batch ?? "",
+    phone: me.phone ?? "",
+    contactVisibility: me.contactVisibility,
+    reliability: me.reliabilityScore,
+    swapsCompleted: me.totalSwapsCompleted,
+    swapsCancelled: me.totalSwapsCancelled,
+    preferredDays: me.preferredDays as DayOfWeek[],
+    preferredTimeRange: me.preferredTimeRange as any,
+    allowMultiWaySwaps: me.allowMultiWaySwaps,
+    notifyByEmail: me.notifyByEmail,
+    notifyInApp: me.notifyInApp,
   };
 }
 
-// MOCK: getRoutine
-export function useRoutine() {
-  const { state, dispatch } = useMockStore();
-  const { isEmpty, isError } = useMockQueryState();
+function useAsync<T>(fn: () => Promise<T>, deps: unknown[]) {
+  const [data, setData] = useState<T | undefined>(undefined);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const refetch = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const result = await fn();
+      setData(result);
+    } catch (e: any) {
+      setError(e?.message || "Something went wrong");
+    } finally {
+      setLoading(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, deps);
 
   useEffect(() => {
-    const timer = setTimeout(() => setLoading(false), MOCK_DELAY);
-    return () => clearTimeout(timer);
-  }, []);
+    refetch();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [refetch]);
 
-  const addEnrollment = (section: Section) => {
-    dispatch({ type: "ADD_ENROLLMENT", payload: section });
+  return { data, loading, error, refetch };
+}
+
+// MOCK-compatible: useRoutine
+export function useRoutine() {
+  const enrollmentsQ = useAsync(() => api.get<Enrollment[]>("/api/routine"), []);
+  const catalogQ = useAsync(() => api.get<Section[]>("/api/sections"), []);
+
+  const addEnrollment = async (section: Section) => {
+    await api.post("/api/routine", { sectionId: section.id });
+    await enrollmentsQ.refetch();
   };
 
-  const removeEnrollment = (enrollmentId: string) => {
-    dispatch({ type: "REMOVE_ENROLLMENT", payload: enrollmentId });
+  const removeEnrollment = async (enrollmentId: string) => {
+    await api.del(`/api/routine?enrollmentId=${encodeURIComponent(enrollmentId)}`);
+    await enrollmentsQ.refetch();
   };
 
   return {
-    enrollments: isEmpty ? [] : isError ? [] : state.enrollments,
-    catalog: state.catalog,
-    loading,
-    error: isError ? "We couldn't load your routine." : null,
+    enrollments: enrollmentsQ.data ?? [],
+    catalog: catalogQ.data ?? [],
+    loading: enrollmentsQ.loading || catalogQ.loading,
+    error: enrollmentsQ.error,
     addEnrollment,
     removeEnrollment,
+    refetch: enrollmentsQ.refetch,
   };
 }
 
-// MOCK: listRequests
+// MOCK-compatible: useRequests
 export function useRequests() {
-  const { state, dispatch } = useMockStore();
-  const { isEmpty, isError } = useMockQueryState();
-  const [loading, setLoading] = useState(true);
+  const q = useAsync(() => api.get<SwapRequest[]>("/api/requests"), []);
 
-  useEffect(() => {
-    const timer = setTimeout(() => setLoading(false), MOCK_DELAY);
-    return () => clearTimeout(timer);
-  }, []);
-
-  const postRequest = (
-    req: Omit<SwapRequest, "id" | "createdAt" | "timeline">
-  ) => {
-    dispatch({ type: "POST_REQUEST", payload: req });
+  const postRequest = async (req: {
+    heldSection: Section;
+    wantedSections: Section[];
+    preferredDays?: DayOfWeek[];
+    preferredTimeRange?: string;
+    allowMultiWaySwaps?: boolean;
+  }) => {
+    await api.post("/api/requests", {
+      heldSectionId: req.heldSection.id,
+      wantedSectionIds: req.wantedSections.map((s) => s.id),
+      preferredDays: req.preferredDays ?? [],
+      preferredTimeRange: req.preferredTimeRange ?? "ANY",
+      allowMultiWaySwaps: req.allowMultiWaySwaps ?? true,
+    });
+    // Try to auto-match after posting
+    try {
+      await api.post("/api/match");
+    } catch {
+      /* ignore */
+    }
+    await q.refetch();
   };
 
-  const cancelRequest = (id: string) => {
-    dispatch({ type: "CANCEL_REQUEST", payload: id });
+  const cancelRequest = async (id: string) => {
+    await api.del(`/api/requests/${id}`);
+    await q.refetch();
   };
 
-  const acceptSuggestion = (id: string) => {
-    dispatch({ type: "ACCEPT_SUGGESTION", payload: id });
+  const acceptSuggestion = async (id: string) => {
+    // Suggestions are computed; simply refresh.
+    await q.refetch();
   };
 
   return {
-    requests: isEmpty ? [] : isError ? [] : state.requests,
-    loading,
-    error: isError ? "We couldn't load your requests." : null,
+    requests: q.data ?? [],
+    loading: q.loading,
+    error: q.error,
     postRequest,
     cancelRequest,
     acceptSuggestion,
+    refetch: q.refetch,
   };
 }
 
-// MOCK: getRequest(id)
+// MOCK-compatible: useRequest(id)
 export function useRequest(id: string) {
-  const { state, dispatch } = useMockStore();
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    const timer = setTimeout(() => setLoading(false), MOCK_DELAY);
-    return () => clearTimeout(timer);
-  }, [id]);
-
-  const request = state.requests.find((r) => r.id === id);
+  const q = useAsync(() => api.get<SwapRequest>(`/api/requests/${id}`), [id]);
 
   return {
-    request,
-    loading,
-    cancelRequest: () => dispatch({ type: "CANCEL_REQUEST", payload: id }),
-    acceptSuggestion: () =>
-      dispatch({ type: "ACCEPT_SUGGESTION", payload: id }),
+    request: q.data,
+    loading: q.loading,
+    error: q.error,
+    cancelRequest: async () => {
+      await api.del(`/api/requests/${id}`);
+      await q.refetch();
+    },
+    acceptSuggestion: async () => {
+      await q.refetch();
+    },
+    refetch: q.refetch,
   };
 }
 
-// MOCK: listSwaps
+// MOCK-compatible: useSwaps
 export function useSwaps() {
-  const { state, dispatch } = useMockStore();
-  const { isEmpty, isError } = useMockQueryState();
-  const [loading, setLoading] = useState(true);
+  const q = useAsync(() => api.get<SwapChain[]>("/api/swaps"), []);
 
-  useEffect(() => {
-    const timer = setTimeout(() => setLoading(false), MOCK_DELAY);
-    return () => clearTimeout(timer);
-  }, []);
-
-  const confirmSwap = (id: string) => {
-    dispatch({ type: "CONFIRM_SWAP", payload: id });
+  const confirmSwap = async (id: string) => {
+    await api.post(`/api/swaps/${id}/confirm`);
+    await q.refetch();
   };
 
-  const declineSwap = (id: string) => {
-    dispatch({ type: "DECLINE_SWAP", payload: id });
+  const declineSwap = async (id: string) => {
+    await api.post(`/api/swaps/${id}/decline`);
+    await q.refetch();
   };
 
   return {
-    swaps: isEmpty ? [] : isError ? [] : state.swaps,
-    loading,
-    error: isError ? "We couldn't load your swaps." : null,
+    swaps: q.data ?? [],
+    loading: q.loading,
+    error: q.error,
     confirmSwap,
     declineSwap,
+    refetch: q.refetch,
   };
 }
 
-// MOCK: getSwap(id)
+// MOCK-compatible: useSwap(id)
 export function useSwap(id: string) {
-  const { state, dispatch } = useMockStore();
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    const timer = setTimeout(() => setLoading(false), MOCK_DELAY);
-    return () => clearTimeout(timer);
-  }, [id]);
-
-  const swap = state.swaps.find((s) => s.id === id);
+  const q = useAsync(() => api.get<SwapChain>(`/api/swaps/${id}`), [id]);
 
   return {
-    swap,
-    loading,
-    confirmSwap: () => dispatch({ type: "CONFIRM_SWAP", payload: id }),
-    declineSwap: () => dispatch({ type: "DECLINE_SWAP", payload: id }),
+    swap: q.data,
+    loading: q.loading,
+    error: q.error,
+    confirmSwap: async () => {
+      await api.post(`/api/swaps/${id}/confirm`);
+      await q.refetch();
+    },
+    declineSwap: async () => {
+      await api.post(`/api/swaps/${id}/decline`);
+      await q.refetch();
+    },
+    refetch: q.refetch,
   };
 }
 
-// MOCK: listNotifications
+// MOCK-compatible: useNotifications
 export function useNotifications() {
-  const { state, dispatch } = useMockStore();
-  const { isEmpty, isError } = useMockQueryState();
-  const [loading, setLoading] = useState(true);
+  const q = useAsync(() => api.get<StudentNotification[]>("/api/notifications"), []);
 
-  useEffect(() => {
-    const timer = setTimeout(() => setLoading(false), MOCK_DELAY);
-    return () => clearTimeout(timer);
-  }, []);
-
-  const markRead = (id: string) => {
-    dispatch({ type: "MARK_NOTIFICATION_READ", payload: id });
+  const markRead = async (id: string) => {
+    await api.patch(`/api/notifications/${id}`, { isRead: true });
+    await q.refetch();
   };
 
-  const markAllRead = () => {
-    dispatch({ type: "MARK_ALL_NOTIFICATIONS_READ" });
+  const markAllRead = async () => {
+    await api.post("/api/notifications/read-all");
+    await q.refetch();
   };
 
-  const unreadCount = state.notifications.filter((n) => !n.isRead).length;
+  const unreadCount = (q.data ?? []).filter((n) => !n.isRead).length;
 
   return {
-    notifications: isEmpty ? [] : isError ? [] : state.notifications,
+    notifications: q.data ?? [],
     unreadCount,
-    loading,
-    error: isError ? "We couldn't load your notifications." : null,
+    loading: q.loading,
+    error: q.error,
     markRead,
     markAllRead,
+    refetch: q.refetch,
   };
 }
 
-// MOCK: getProfile / updateProfile / sessions
+// MOCK-compatible: useProfile (profile + sessions + departments)
 export function useProfile() {
-  const { state, dispatch } = useMockStore();
-  const [loading, setLoading] = useState(true);
+  const meQ = useAsync(() => api.get<MeResponse>("/api/users/me"), []);
+  const sessionsQ = useAsync(() => api.get<UserSession[]>("/api/auth/sessions"), []);
+  const deptsQ = useAsync(() => api.get<Dept[]>("/api/departments"), []);
 
-  useEffect(() => {
-    const timer = setTimeout(() => setLoading(false), MOCK_DELAY);
-    return () => clearTimeout(timer);
-  }, []);
-
-  const updateProfile = (data: Partial<StudentProfile>) => {
-    dispatch({ type: "UPDATE_PROFILE", payload: data });
+  const updateProfile = async (data: Partial<StudentProfile>) => {
+    const payload: any = { ...data };
+    // Translate department code -> id for the API
+    if (data.department !== undefined) {
+      const dept = (deptsQ.data ?? []).find((d) => d.code === data.department);
+      if (dept) payload.departmentId = dept.id;
+      delete payload.department;
+    }
+    await api.patch("/api/users/me", payload);
+    await meQ.refetch();
   };
 
-  const revokeSession = (id: string) => {
-    dispatch({ type: "REVOKE_SESSION", payload: id });
+  const revokeSession = async (id: string) => {
+    await api.del(`/api/auth/sessions/${id}`);
+    await sessionsQ.refetch();
   };
 
-  const revokeAllOtherSessions = () => {
-    dispatch({ type: "REVOKE_ALL_OTHER_SESSIONS" });
+  const revokeAllOtherSessions = async () => {
+    await api.post("/api/auth/logout-all?keepCurrent=true");
+    await sessionsQ.refetch();
   };
 
   const resetStore = () => {
-    dispatch({ type: "RESET_STORE" });
+    /* no-op in dynamic mode */
   };
 
   return {
-    student: state.student,
-    sessions: state.sessions,
-    loading,
+    student: meQ.data ? meToStudent(meQ.data) : ({
+      name: "",
+      email: "",
+      isEmailVerified: false,
+      studentId: "",
+      department: "",
+      batch: "",
+      phone: "",
+      contactVisibility: "HIDDEN",
+      reliability: 100,
+      swapsCompleted: 0,
+      swapsCancelled: 0,
+      preferredDays: [],
+      preferredTimeRange: "ANY",
+      allowMultiWaySwaps: true,
+      notifyByEmail: true,
+      notifyInApp: true,
+    } as StudentProfile),
+    departments: deptsQ.data ?? [],
+    sessions: sessionsQ.data ?? [],
+    loading: meQ.loading,
     updateProfile,
     revokeSession,
     revokeAllOtherSessions,

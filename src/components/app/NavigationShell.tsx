@@ -20,7 +20,7 @@ export function StudentSidebar() {
   const pathname = usePathname();
   const router = useRouter();
   const { unreadCount } = useNotifications();
-  const { student, resetStore } = useProfile();
+  const { student } = useProfile();
   const { toast } = useToast();
   const [realUser, setRealUser] = useState<{
     name: string;
@@ -72,8 +72,7 @@ export function StudentSidebar() {
   ];
 
   const handleResetData = () => {
-    resetStore();
-    toast("Demo data reset to initial seed");
+    toast("Demo data reset is disabled in live mode");
   };
 
   return (
@@ -176,6 +175,11 @@ export function StudentTopBar() {
   const { toast } = useToast();
   const [menuOpen, setMenuOpen] = useState(false);
   const [realUser, setRealUser] = useState<{ name: string } | null>(null);
+  const [activeTerm, setActiveTerm] = useState<{
+    name: string;
+    swapWindowOpen: boolean;
+    swapWindowClosesAt: string;
+  } | null>(null);
 
   useEffect(() => {
     fetch("/api/users/me")
@@ -184,6 +188,13 @@ export function StudentTopBar() {
         if (data && (data.name || data.email)) {
           setRealUser({ name: data.name || data.email });
         }
+      })
+      .catch(() => {});
+
+    fetch("/api/terms/active")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.term) setActiveTerm(data.term);
       })
       .catch(() => {});
   }, []);
@@ -213,15 +224,25 @@ export function StudentTopBar() {
       {/* Left: Term & Swap window info */}
       <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
         <span className="text-xs font-bold text-[#16231F] shrink-0 truncate max-w-[80px] sm:max-w-none">
-          Fall 2026
+          {activeTerm?.name || "—"}
         </span>
         <span className="text-[#16231F]/30 text-xs hidden sm:inline">|</span>
-        <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-[4px] bg-[#C2E4CE] text-[#1D5B4A] text-[11px] sm:text-xs font-semibold shrink-0">
-          <span className="w-1.5 h-1.5 rounded-full bg-[#1D5B4A] shrink-0" />
+        <span
+          className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-[4px] text-[11px] sm:text-xs font-semibold shrink-0 ${
+            activeTerm?.swapWindowOpen
+              ? "bg-[#C2E4CE] text-[#1D5B4A]"
+              : "bg-[#F2C4C4] text-[#D9381E]"
+          }`}
+        >
+          <span
+            className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+              activeTerm?.swapWindowOpen ? "bg-[#1D5B4A]" : "bg-[#D9381E]"
+            }`}
+          />
           <span className="hidden sm:inline">
-            Swap window open, closes in 3 days
+            {activeTerm?.swapWindowOpen ? "Swap window open" : "Window closed"}
           </span>
-          <span className="sm:hidden">Window open</span>
+          <span className="sm:hidden">{activeTerm?.swapWindowOpen ? "Open" : "Closed"}</span>
         </span>
       </div>
 
