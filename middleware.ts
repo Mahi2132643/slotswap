@@ -16,12 +16,6 @@ export const config = {
 };
 
 export async function middleware(req: NextRequest) {
-  // DEV-ONLY BYPASS: controlled by MOCK_UI=true in .env.local
-  // TODO: remove when wiring real auth
-  if (process.env.MOCK_UI === "true") {
-    return NextResponse.next();
-  }
-
   const { pathname } = req.nextUrl;
   const cookie = req.cookies.get("slotswap_session");
   const token = cookie?.value;

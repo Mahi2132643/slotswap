@@ -14,6 +14,7 @@ import { TableSkeleton } from "@/components/app/Skeleton";
 import { EmptyState } from "@/components/app/StateViews";
 import { useToast } from "@/components/app/Toast";
 import { getCourseColor } from "@/lib/mock/colors";
+import { findClashes } from "@/lib/mock/clash";
 import { formatRelativeTime } from "@/lib/mock/time";
 import { ArrowLeft, CheckCircle2, ShieldCheck, AlertCircle, Phone } from "lucide-react";
 
@@ -62,6 +63,11 @@ export default function SwapDetailPage({
     swap.status === "AWAITING_CONFIRMATION" && you && you.status === "WAITING";
   const hasYouConfirmed = you && you.status === "CONFIRMED";
 
+  // Clash check: proposed target section vs. your other enrolled sections
+  const clashResult = you
+    ? findClashes(you.gettingSection, enrollments, you.givingSection.courseCode)
+    : { hasClash: false as const };
+
   // Proposed ghost block preview for your target section
   const proposedGhostBlocks = you
     ? you.gettingSection.schedule.map((s) => ({
@@ -72,6 +78,26 @@ export default function SwapDetailPage({
         room: you.gettingSection.room,
       }))
     : [];
+
+  // Highlight every proposed slot that overlaps an existing class
+  const clashBlocks =
+    you && clashResult.hasClash
+      ? you.gettingSection.schedule
+          .filter((slot) =>
+            enrollments.some(
+              (e) =>
+                e.section.courseCode !== you.givingSection.courseCode &&
+                e.section.schedule.some(
+                  (es) => es.day === slot.day && es.slot === slot.slot
+                )
+            )
+          )
+          .map((slot) => ({
+            day: slot.day,
+            slot: slot.slot,
+            courseCode: you.gettingSection.courseCode,
+          }))
+      : [];
 
   const handleConfirm = () => {
     confirmSwap();
@@ -202,12 +228,22 @@ export default function SwapDetailPage({
             <h2 className="font-heading font-bold text-sm text-[#16231F]">
               Your routine impact
             </h2>
-            <div className="p-2.5 rounded-[6px] bg-[#C2E4CE]/40 border border-[#1D5B4A]/20 text-xs text-[#16231F] flex items-center gap-2">
-              <CheckCircle2 className="w-4 h-4 text-[#1D5B4A] shrink-0" />
-              <span>
-                <strong>0 Schedule clashes:</strong> Proposed Section {you?.gettingSection.sectionNumber} fits your remaining classes with no overlap.
-              </span>
-            </div>
+            {clashResult.hasClash ? (
+              <div className="p-2.5 rounded-[6px] bg-[#F2C4C4]/40 border border-[#D9381E]/30 text-xs text-[#16231F] flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 text-[#D9381E] shrink-0" />
+                <span>
+                  <strong>Schedule clash:</strong>{" "}
+                  {clashResult.explanation}
+                </span>
+              </div>
+            ) : (
+              <div className="p-2.5 rounded-[6px] bg-[#C2E4CE]/40 border border-[#1D5B4A]/20 text-xs text-[#16231F] flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 text-[#1D5B4A] shrink-0" />
+                <span>
+                  <strong>No schedule clashes:</strong> Proposed Section {you?.gettingSection.sectionNumber} fits your remaining classes with no overlap.
+                </span>
+              </div>
+            )}
 
             <p className="text-[11px] text-[#16231F]/60">
               Dashed block represents your prospective schedule once all participants lock in:
@@ -216,6 +252,7 @@ export default function SwapDetailPage({
             <RoutineGrid
               enrollments={enrollments}
               ghostBlocks={proposedGhostBlocks}
+              clashes={clashBlocks}
               compact={true}
             />
           </div>

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRoutine } from "@/lib/mock/api";
 import { RoutineGrid } from "@/components/app/RoutineGrid";
@@ -23,16 +23,56 @@ export default function RoutinePage() {
   const [activeEnrollment, setActiveEnrollment] = useState<Enrollment | null>(null);
   const [enrollmentToDelete, setEnrollmentToDelete] = useState<Enrollment | null>(null);
   const [addModalOpen, setAddModalOpen] = useState(false);
-  const [selectedDept, setSelectedDept] = useState("CSE");
-  const [selectedCourse, setSelectedCourse] = useState("CSE327");
+  const [selectedDept, setSelectedDept] = useState("");
+  const [selectedCourse, setSelectedCourse] = useState("");
+  const [termName, setTermName] = useState("");
+  const [departments, setDepartments] = useState<{ id: string; code: string; name: string }[]>([]);
+
+  useEffect(() => {
+    fetch("/api/terms/active")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.term) setTermName(data.term.name);
+      })
+      .catch(() => {});
+    fetch("/api/departments")
+      .then((res) => (res.ok ? res.json() : []))
+      .then((data) => Array.isArray(data) && setDepartments(data))
+      .catch(() => {});
+  }, []);
 
   // Calculate total credits
   const totalCredits = enrollments.reduce((acc, e) => acc + e.section.credits, 0);
 
+  // Departments that actually have catalog courses
+  const deptOptions = useMemo(() => {
+    const codes = Array.from(new Set(catalog.map((s) => s.courseCode.replace(/[0-9].*$/, ""))));
+    const fromApi = departments
+      .map((d) => d.code)
+      .filter((code) => codes.includes(code));
+    return fromApi.length > 0 ? fromApi : codes;
+  }, [catalog, departments]);
+
   // Filter catalog courses by selected dept
-  const coursesInDept = Array.from(
-    new Set(catalog.map((s) => s.courseCode))
-  ).filter((code) => code.startsWith(selectedDept));
+  const coursesInDept = useMemo(
+    () =>
+      Array.from(new Set(catalog.map((s) => s.courseCode))).filter((code) =>
+        selectedDept ? code.startsWith(selectedDept) : true
+      ),
+    [catalog, selectedDept]
+  );
+
+  // Default the selectors once catalog/departments load (render-time sync)
+  if (!selectedDept && deptOptions.length > 0) {
+    setSelectedDept(deptOptions[0]);
+  }
+  if (selectedDept) {
+    if (!selectedCourse && coursesInDept.length > 0) {
+      setSelectedCourse(coursesInDept[0]);
+    } else if (selectedCourse && !coursesInDept.includes(selectedCourse)) {
+      setSelectedCourse(coursesInDept[0] ?? "");
+    }
+  }
 
   const sectionsForCourse = catalog.filter((s) => s.courseCode === selectedCourse);
 
@@ -64,7 +104,7 @@ export default function RoutinePage() {
       <div className="space-y-6">
         <PageHeader
           title="My routine"
-          description="View and manage your weekly registered class schedule for Fall 2026."
+          description={`View and manage your weekly registered class schedule for ${termName || "the active term"}.`}
         />
         <TableSkeleton rows={5} />
       </div>
@@ -76,7 +116,7 @@ export default function RoutinePage() {
       <div className="space-y-6">
         <PageHeader
           title="My routine"
-          description="View and manage your weekly registered class schedule for Fall 2026."
+          description={`View and manage your weekly registered class schedule for ${termName || "the active term"}.`}
         />
         <ErrorState message={error} onRetry={() => window.location.reload()} />
       </div>
@@ -87,7 +127,7 @@ export default function RoutinePage() {
     <div className="space-y-6 text-left">
       <PageHeader
         title="My routine"
-        description="Weekly timetable for Fall 2026. Click any class block to view details or create a swap request."
+        description={`Weekly timetable for ${termName || "the active term"}. Click any class block to view details or create a swap request.`}
         action={
           <button
             type="button"
@@ -103,7 +143,7 @@ export default function RoutinePage() {
       {enrollments.length === 0 ? (
         <EmptyState
           title="No classes in your routine"
-          description="You are not currently enrolled in any course sections for Fall 2026."
+          description={`You are not currently enrolled in any course sections for ${termName || "the active term"}.`}
           action={
             <button
               onClick={() => setAddModalOpen(true)}
@@ -256,18 +296,23 @@ export default function RoutinePage() {
                 <select
                   value={selectedDept}
                   onChange={(e) => {
-                    setSelectedDept(e.target.value);
+                    const nextDept = e.target.value;
+                    setSelectedDept(nextDept);
                     const firstCourse = catalog.find((c) =>
-                      c.courseCode.startsWith(e.target.value)
+                      c.courseCode.startsWith(nextDept)
                     )?.courseCode;
-                    if (firstCourse) setSelectedCourse(firstCourse);
+                    setSelectedCourse(firstCourse ?? "");
                   }}
                   className="w-full p-2 border border-[#16231F]/20 rounded-[8px] bg-white text-xs"
                 >
-                  <option value="CSE">CSE</option>
-                  <option value="MAT">MAT</option>
-                  <option value="ENG">ENG</option>
-                  <option value="PHY">PHY</option>
+                  {deptOptions.length === 0 && (
+                    <option value="">No departments</option>
+                  )}
+                  {deptOptions.map((code) => (
+                    <option key={code} value={code}>
+                      {code}
+                    </option>
+                  ))}
                 </select>
               </div>
 

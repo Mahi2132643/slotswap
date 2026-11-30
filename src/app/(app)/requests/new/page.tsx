@@ -243,6 +243,32 @@ function NewRequestForm() {
               </div>
             </div>
 
+            {/* Preferred Time Range */}
+            <div className="space-y-1.5 text-xs pt-2">
+              <label className="font-semibold text-[#16231F]">Preferred time range</label>
+              <div className="flex flex-wrap gap-2">
+                {[
+                  { id: "MORNING", label: "Morning" },
+                  { id: "AFTERNOON", label: "Afternoon" },
+                  { id: "EVENING", label: "Evening" },
+                  { id: "ANY", label: "Any" },
+                ].map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => setPreferredTimeRange(t.id as TimeRange)}
+                    className={`px-3 py-1.5 rounded-[6px] font-semibold text-xs transition ${
+                      preferredTimeRange === t.id
+                        ? "bg-[#1D5B4A] text-white"
+                        : "bg-[#F4F6F3] border border-[#16231F]/20 text-[#16231F]"
+                    }`}
+                  >
+                    {t.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
             {/* Multi-way Swaps Toggle */}
             <div className="pt-2 flex items-center justify-between">
               <div>

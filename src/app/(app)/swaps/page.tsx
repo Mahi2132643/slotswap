@@ -24,12 +24,16 @@ export default function SwapsListPage() {
 
   const inProgressSwaps = swaps.filter(
     (s) =>
-      s.status === "AWAITING_CONFIRMATION" &&
+      (s.status === "AWAITING_CONFIRMATION" || s.status === "CONFIRMED") &&
       s.participants.some((p) => p.isYou && p.status === "CONFIRMED")
   );
 
   const historySwaps = swaps.filter(
-    (s) => s.status === "COMPLETED" || s.status === "CANCELLED" || s.status === "EXPIRED"
+    (s) =>
+      s.status === "COMPLETED" ||
+      s.status === "CANCELLED" ||
+      s.status === "EXPIRED" ||
+      s.status === "DECLINED"
   );
 
   const currentList =

@@ -26,6 +26,7 @@ function ProfileContent() {
 
   const {
     student,
+    departments,
     sessions,
     updateProfile,
     revokeSession,
@@ -67,6 +68,24 @@ function ProfileContent() {
   // Dialog states
   const [sessionToRevoke, setSessionToRevoke] = useState<string | null>(null);
   const [revokeAllOpen, setRevokeAllOpen] = useState(false);
+
+  // Sync form fields once the profile has loaded from the API (render-time sync)
+  const syncedEmailRef = React.useRef<string | null>(null);
+  // eslint-disable-next-line react-hooks/refs -- intentional render-time sync from async profile
+  if (student.email && syncedEmailRef.current !== student.email) {
+    // eslint-disable-next-line react-hooks/refs
+    syncedEmailRef.current = student.email;
+    setName(student.name);
+    setDepartment(student.department);
+    setBatch(student.batch);
+    setPhone(student.phone);
+    setContactVisibility(student.contactVisibility);
+    setPreferredDays(student.preferredDays);
+    setPreferredTimeRange(student.preferredTimeRange);
+    setAllowMultiWaySwaps(student.allowMultiWaySwaps);
+    setNotifyByEmail(student.notifyByEmail);
+    setNotifyInApp(student.notifyInApp);
+  }
 
   // Dirty check
   const isProfileDirty =
@@ -116,7 +135,9 @@ function ProfileContent() {
     toast("Preferences saved successfully");
   };
 
-  const handleChangePassword = (e: React.FormEvent) => {
+  const [passwordSaving, setPasswordSaving] = useState(false);
+
+  const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!currentPassword) {
       toast("Enter your current password", "error");
@@ -131,10 +152,26 @@ function ProfileContent() {
       return;
     }
 
-    toast("Password updated successfully");
-    setCurrentPassword("");
-    setNewPassword("");
-    setConfirmPassword("");
+    setPasswordSaving(true);
+    try {
+      const res = await fetch("/api/users/me/password", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ currentPassword, newPassword }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error?.message || "Could not update password.");
+      }
+      toast("Password updated successfully");
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+    } catch (err) {
+      toast((err instanceof Error ? err.message : undefined) || "Could not update password.", "error");
+    } finally {
+      setPasswordSaving(false);
+    }
   };
 
   const handleRevokeSingle = () => {
@@ -238,9 +275,15 @@ function ProfileContent() {
                     disabled
                     className="w-full p-2.5 rounded-[8px] border border-[#16231F]/15 bg-[#F4F6F3] text-xs opacity-80"
                   />
-                  <span className="px-2 py-1 rounded-[4px] bg-[#C2E4CE] text-[#1D5B4A] font-bold text-[10px] shrink-0">
-                    Verified
-                  </span>
+                  {student.isEmailVerified ? (
+                    <span className="px-2 py-1 rounded-[4px] bg-[#C2E4CE] text-[#1D5B4A] font-bold text-[10px] shrink-0">
+                      Verified
+                    </span>
+                  ) : (
+                    <span className="px-2 py-1 rounded-[4px] bg-[#F2C4C4] text-[#D9381E] font-bold text-[10px] shrink-0">
+                      Unverified
+                    </span>
+                  )}
                 </div>
               </div>
 
@@ -269,11 +312,14 @@ function ProfileContent() {
                     onChange={(e) => setDepartment(e.target.value)}
                     className="w-full p-2.5 rounded-[8px] border border-[#16231F]/20 text-xs bg-white"
                   >
-                    <option value="CSE">CSE</option>
-                    <option value="EEE">EEE</option>
-                    <option value="BBA">BBA</option>
-                    <option value="ENG">ENG</option>
-                    <option value="MAT">MAT</option>
+                    {departments.length === 0 && department && (
+                      <option value={department}>{department}</option>
+                    )}
+                    {departments.map((d) => (
+                      <option key={d.id} value={d.code}>
+                        {d.code}
+                      </option>
+                    ))}
                   </select>
                 </div>
               </div>
@@ -426,6 +472,7 @@ function ProfileContent() {
                 {[
                   { id: "MORNING", label: "Morning" },
                   { id: "AFTERNOON", label: "Afternoon" },
+                  { id: "EVENING", label: "Evening" },
                   { id: "ANY", label: "Any" },
                 ].map((t) => (
                   <button
@@ -594,9 +641,10 @@ function ProfileContent() {
             <div className="pt-2 flex justify-end">
               <button
                 type="submit"
-                className="px-4 py-2 rounded-[8px] bg-[#1D5B4A] hover:bg-[#164639] text-white text-xs font-semibold"
+                disabled={passwordSaving}
+                className="px-4 py-2 rounded-[8px] bg-[#1D5B4A] hover:bg-[#164639] disabled:opacity-50 text-white text-xs font-semibold"
               >
-                Update password
+                {passwordSaving ? "Updating..." : "Update password"}
               </button>
             </div>
           </form>

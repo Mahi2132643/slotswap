@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRequests, useRoutine, useSwaps } from "@/lib/mock/api";
+import { formatTimeRemaining } from "@/lib/mock/time";
 import { PageHeader } from "@/components/app/PageHeader";
 import { RoutineGrid } from "@/components/app/RoutineGrid";
 import { SwapChain } from "@/components/app/SwapChain";
@@ -26,6 +27,20 @@ export default function DashboardPage() {
   const { swaps, loading: swapsLoading } = useSwaps();
 
   const [dismissNotice, setDismissNotice] = useState(false);
+  const [activeTerm, setActiveTerm] = useState<{
+    name: string;
+    swapWindowOpen: boolean;
+    swapWindowClosesAt: string;
+  } | null>(null);
+
+  useEffect(() => {
+    fetch("/api/terms/active")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.term) setActiveTerm(data.term);
+      })
+      .catch(() => {});
+  }, []);
 
   // Find priority swap awaiting confirmation
   const urgentSwap = swaps.find(
@@ -79,13 +94,16 @@ export default function DashboardPage() {
         }
       />
 
-      {/* Dismissible 3-Day Window Notice */}
-      {!dismissNotice && (
+      {/* Dismissible swap-window notice */}
+      {!dismissNotice && activeTerm?.swapWindowOpen && (
         <div className="p-3.5 rounded-[10px] bg-white border border-[#16231F]/15 flex items-center justify-between gap-3 text-xs">
           <div className="flex items-center gap-2 text-[#16231F]">
             <Info className="w-4 h-4 text-[#1D5B4A] shrink-0" />
             <span>
-              <strong>Advising window active:</strong> Swap window closes in 3 days. Make sure all requests have backup sections selected for faster matching.
+              <strong>Advising window active:</strong>{" "}
+              {activeTerm.name} swap window closes in{" "}
+              {formatTimeRemaining(activeTerm.swapWindowClosesAt).text}. Make sure all requests
+              have backup sections selected for faster matching.
             </span>
           </div>
           <button

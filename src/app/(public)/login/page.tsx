@@ -1,12 +1,14 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { Suspense, useState, useEffect } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Container } from "@/components/public/Container";
 
-export default function LoginPage() {
+function LoginContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const nextParam = searchParams.get("next");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [status, setStatus] = useState<"idle" | "loading" | "error">("idle");
@@ -14,41 +16,15 @@ export default function LoginPage() {
 
   // Guard: if already logged in, redirect away from /login
   useEffect(() => {
-    // 1. Check real backend session
     fetch("/api/users/me")
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (data && (data.name || data.email)) {
-          router.replace(data.role === "ADMIN" ? "/admin" : "/dashboard");
-          return;
+          router.replace(nextParam || (data.role === "ADMIN" ? "/admin" : "/dashboard"));
         }
-        checkMockStore();
       })
-      .catch(() => {
-        checkMockStore();
-      });
-
-    function checkMockStore() {
-      try {
-        const mockAdmin = sessionStorage.getItem("slotswap_admin_store_v1");
-        const mockStudent = sessionStorage.getItem("slotswap_mock_store_v1");
-        if (mockAdmin) {
-          const parsed = JSON.parse(mockAdmin);
-          if (parsed.currentAdmin) {
-            router.replace("/admin");
-            return;
-          }
-        }
-        if (mockStudent) {
-          const parsed = JSON.parse(mockStudent);
-          if (parsed.student) {
-            router.replace("/dashboard");
-            return;
-          }
-        }
-      } catch {}
-    }
-  }, [router]);
+      .catch(() => {});
+  }, [router, nextParam]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -68,15 +44,12 @@ export default function LoginPage() {
         throw new Error(data.error?.message || "Invalid credentials. Please try again.");
       }
 
-      // Check role to redirect appropriately
-      if (data.user?.role === "ADMIN") {
-        router.push("/admin/users");
-      } else {
-        router.push("/dashboard");
-      }
-    } catch (err: any) {
+      // Honor an explicit ?next= target, otherwise route by role
+      const fallback = data.user?.role === "ADMIN" ? "/admin" : "/dashboard";
+      router.push(nextParam || fallback);
+    } catch (err) {
       setStatus("error");
-      setErrorMessage(err.message || "An error occurred during sign in.");
+      setErrorMessage((err instanceof Error ? err.message : undefined) || "An error occurred during sign in.");
     }
   };
 
@@ -174,5 +147,13 @@ export default function LoginPage() {
         </div>
       </Container>
     </div>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense fallback={<div className="p-8 text-xs text-[#16231F]/60">Loading...</div>}>
+      <LoginContent />
+    </Suspense>
   );
 }
