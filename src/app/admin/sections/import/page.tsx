@@ -356,7 +356,7 @@ export default function SectionCSVImportPage() {
         onClose={() => setConfirmModalOpen(false)}
         onConfirm={handleExecuteImport}
         title="Commit section import?"
-        description={`This will create ${parsedData.validCount} sections across departments for Fall 2026. Invalid rows will be skipped.`}
+        description={`This will create ${parsedData.validCount} sections across departments for the active term. Invalid rows will be skipped.`}
         confirmLabel="Import sections"
       />
     </div>

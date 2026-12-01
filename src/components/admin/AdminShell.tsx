@@ -15,12 +15,13 @@ import {
   BarChart3,
   ScrollText,
   UserCheck,
-  RotateCcw,
   Menu,
   X,
   ExternalLink,
   LogOut,
+  Mail,
 } from "lucide-react";
+import { formatTimeRemaining } from "@/lib/mock/time";
 import { useToast } from "@/components/app/Toast";
 
 export function AdminSidebar() {
@@ -48,9 +49,7 @@ export function AdminSidebar() {
       await fetch("/api/auth/logout", { method: "POST" });
     } catch {
       // ignore network errors
-    }
-    sessionStorage.clear();
-    router.push("/login");
+    }    router.push("/login");
   };
 
   const groups = [
@@ -216,9 +215,7 @@ export function AdminTopBar({ onMenuClick }: { onMenuClick?: () => void }) {
       await fetch("/api/auth/logout", { method: "POST" });
     } catch {
       // ignore network errors
-    }
-    sessionStorage.clear();
-    router.push("/login");
+    }    router.push("/login");
   };
 
   return (
@@ -236,7 +233,7 @@ export function AdminTopBar({ onMenuClick }: { onMenuClick?: () => void }) {
           </button>
         )}
         <span className="text-xs font-bold text-[#16231F] shrink-0 truncate max-w-[80px] sm:max-w-none">
-          {activeTerm?.name || "Fall 2026"}
+          {activeTerm?.name || "—"}
         </span>
         <span className="text-[#16231F]/30 text-xs hidden sm:inline">|</span>
         <span
@@ -252,7 +249,11 @@ export function AdminTopBar({ onMenuClick }: { onMenuClick?: () => void }) {
             }`}
           />
           <span className="hidden sm:inline">
-            {activeTerm?.swapWindowOpen ? "Window open, closes in 3 days" : "Window closed"}
+            {activeTerm
+              ? activeTerm.swapWindowOpen
+                ? `Window open, closes ${formatTimeRemaining(activeTerm.swapWindowClosesAt).text}`
+                : "Window closed"
+              : "No active term"}
           </span>
           <span className="sm:hidden">
             {activeTerm?.swapWindowOpen ? "Open" : "Closed"}

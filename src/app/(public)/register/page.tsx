@@ -24,43 +24,18 @@ export default function RegisterPage() {
   });
   const [status, setStatus] = useState<"idle" | "loading" | "success" | "error">("idle");
   const [errorMessage, setErrorMessage] = useState("");
+  const [resendState, setResendState] = useState<"idle" | "sending" | "sent" | "error">("idle");
 
   // Guard: if already logged in, redirect away from /register
   useEffect(() => {
-    // 1. Check real backend session
     fetch("/api/users/me")
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (data && (data.name || data.email)) {
           router.replace(data.role === "ADMIN" ? "/admin" : "/dashboard");
-          return;
         }
-        checkMockStore();
       })
-      .catch(() => {
-        checkMockStore();
-      });
-
-    function checkMockStore() {
-      try {
-        const mockAdmin = sessionStorage.getItem("slotswap_admin_store_v1");
-        const mockStudent = sessionStorage.getItem("slotswap_mock_store_v1");
-        if (mockAdmin) {
-          const parsed = JSON.parse(mockAdmin);
-          if (parsed.currentAdmin) {
-            router.replace("/admin");
-            return;
-          }
-        }
-        if (mockStudent) {
-          const parsed = JSON.parse(mockStudent);
-          if (parsed.student) {
-            router.replace("/dashboard");
-            return;
-          }
-        }
-      } catch {}
-    }
+      .catch(() => {});
   }, [router]);
 
   useEffect(() => {
@@ -100,9 +75,23 @@ export default function RegisterPage() {
       }
 
       setStatus("success");
-    } catch (err: any) {
+    } catch (err) {
       setStatus("error");
-      setErrorMessage(err.message || "An unexpected error occurred.");
+      setErrorMessage((err instanceof Error ? err.message : undefined) || "An unexpected error occurred.");
+    }
+  };
+
+  const handleResend = async () => {
+    setResendState("sending");
+    try {
+      const res = await fetch("/api/auth/resend-verification", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: formData.email }),
+      });
+      setResendState(res.ok ? "sent" : "error");
+    } catch {
+      setResendState("error");
     }
   };
 
@@ -131,12 +120,31 @@ export default function RegisterPage() {
                 <p className="mb-4">
                   We have dispatched a verification link to <strong>{formData.email}</strong>. Check your inbox to activate your account.
                 </p>
-                <Link
-                  href="/login"
-                  className="inline-block rounded-[6px] bg-[#1D5B4A] text-white px-4 py-2 font-semibold text-xs"
-                >
-                  Proceed to Login
-                </Link>
+                <div className="flex flex-wrap items-center gap-3">
+                  <Link
+                    href="/login"
+                    className="inline-block rounded-[6px] bg-[#1D5B4A] text-white px-4 py-2 font-semibold text-xs"
+                  >
+                    Proceed to Login
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={handleResend}
+                    disabled={resendState === "sending" || resendState === "sent"}
+                    className="inline-block rounded-[6px] border border-[#16231F]/20 bg-white px-4 py-2 font-semibold text-xs disabled:opacity-50"
+                  >
+                    {resendState === "sending"
+                      ? "Sending..."
+                      : resendState === "sent"
+                      ? "Verification email sent"
+                      : "Resend verification email"}
+                  </button>
+                </div>
+                {resendState === "error" && (
+                  <p className="mt-2 text-[11px] text-[#D9381E]">
+                    Could not resend the verification email. Please try again later.
+                  </p>
+                )}
               </div>
             ) : (
               <>

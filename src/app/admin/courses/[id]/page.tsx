@@ -1,6 +1,6 @@
 "use client";
 
-import React, { use, Suspense, useState, useMemo } from "react";
+import React, { use, Suspense, useState, useMemo, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAdminCourse } from "@/lib/mock/admin-api";
@@ -31,7 +31,9 @@ function CourseDetailContent({ id }: { id: string }) {
   } = useAdminCourse(id);
   const { toast } = useToast();
 
-  const [activeTermId, setActiveTermId] = useState(terms[0]?.id || "term-fall-2026");
+  const [activeTermId, setActiveTermId] = useState("");
+  const [activeTermName, setActiveTermName] = useState("Active Term");
+  useEffect(() => { fetch("/api/terms/active").then(r=>r.ok?r.json():null).then(d=>{ if(d?.term){ setActiveTermName(d.term.name); setActiveTermId(d.term.id); }}).catch(()=>{}); }, []);
 
   // Section Form Drawer
   const [sectionDrawerOpen, setSectionDrawerOpen] = useState(false);
@@ -209,7 +211,7 @@ function CourseDetailContent({ id }: { id: string }) {
       <div className="p-4 rounded-[12px] bg-white border border-[#16231F]/15 space-y-4">
         <div className="flex items-center justify-between pb-2 border-b border-[#16231F]/10">
           <h2 className="font-heading font-bold text-base text-[#16231F]">
-            Sections for Fall 2026
+            Sections for {activeTermName}
           </h2>
           <span className="text-xs text-[#16231F]/60">
             {sections.length} sections registered

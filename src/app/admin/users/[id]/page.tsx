@@ -40,6 +40,7 @@ function UserDetailContent({ id }: { id: string }) {
     reactivateUser,
     deleteUser,
     revokeSessions,
+    revokeSession,
     updateStudentId,
   } = useAdminUser(id);
   const { toast } = useToast();
@@ -308,6 +309,13 @@ function UserDetailContent({ id }: { id: string }) {
                       </p>
                     </div>
                   </div>
+                  <button
+                    type="button"
+                    onClick={async () => { await revokeSession(s.id); toast("Session revoked"); }}
+                    className="px-2.5 py-1.5 rounded-[6px] border border-[#D9381E]/30 text-[#D9381E] text-[11px] font-semibold hover:bg-[#F2C4C4]/20"
+                  >
+                    Revoke
+                  </button>
                 </div>
               ))}
             </div>

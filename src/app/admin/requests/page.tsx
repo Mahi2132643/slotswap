@@ -18,7 +18,7 @@ function RequestsTableContent() {
   const searchParams = useSearchParams();
   const { requests, loading, error } = useAdminRequests();
 
-  const [activeRequest, setActiveRequest] = useState<SwapRequest | null>(null);
+  const [activeRequest, setActiveRequest] = useState<any | null>(null);
 
   const statusFilter = searchParams.get("status") || "ALL";
   const q = searchParams.get("q") || "";
@@ -123,7 +123,7 @@ function RequestsTableContent() {
                       className="hover:bg-[#F4F6F3]/50 cursor-pointer"
                     >
                       <td className="py-2.5 px-3 font-semibold text-[#16231F]">
-                        Tanvir Hasan
+                        {r.student?.name ?? "Unknown student"}
                       </td>
 
                       <td className="py-2.5 px-3">
@@ -183,6 +183,13 @@ function RequestsTableContent() {
           <div className="space-y-6 text-xs text-left">
             <div className="p-3.5 rounded-[8px] bg-[#F4F6F3] space-y-2">
               <div className="flex justify-between">
+                <span className="text-[#16231F]/60">Student:</span>
+                <span className="font-semibold text-[#16231F]">
+                  {activeRequest.student?.name ?? "Unknown student"}
+                  {activeRequest.student?.studentId ? ` (${activeRequest.student.studentId})` : ""}
+                </span>
+              </div>
+              <div className="flex justify-between">
                 <span className="text-[#16231F]/60">Held Section:</span>
                 <span className="font-bold">
                   {activeRequest.heldSection.courseCode} Sec {activeRequest.heldSection.sectionNumber}
@@ -205,7 +212,7 @@ function RequestsTableContent() {
             <div className="space-y-2">
               <h3 className="font-bold text-[#16231F]">Candidate Target Sections:</h3>
               <div className="space-y-1.5">
-                {activeRequest.wantedSections.map((s) => (
+                {activeRequest.wantedSections.map((s: any) => (
                   <div
                     key={s.id}
                     className="p-2.5 rounded-[6px] border border-[#16231F]/15 flex items-center justify-between"
@@ -214,7 +221,7 @@ function RequestsTableContent() {
                       Sec {s.sectionNumber} · {s.faculty} · Room {s.room}
                     </span>
                     <span className="font-mono text-[#16231F]/60">
-                      {s.schedule.map((slot) => `${slot.day} ${slot.slot}`).join(", ")}
+                      {s.schedule.map((slot: any) => `${slot.day} ${slot.slot}`).join(", ")}
                     </span>
                   </div>
                 ))}

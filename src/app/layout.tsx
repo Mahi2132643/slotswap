@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import { Bricolage_Grotesque, IBM_Plex_Sans, Hind_Siliguri } from "next/font/google";
 import "./globals.css";
 import NextTopLoader from "nextjs-toploader";
-import StoreProvider from "@/lib/redux/StoreProvider";
 
 const bricolage = Bricolage_Grotesque({
   subsets: ["latin"],
@@ -60,7 +59,7 @@ export default function RootLayout({
           speed={200}
           shadow="0 0 10px #1D5B4A,0 0 5px #1D5B4A"
         />
-        <StoreProvider>{children}</StoreProvider>
+        {children}
       </body>
     </html>
   );

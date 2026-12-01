@@ -14,10 +14,12 @@ export default function AdminSettingsPage() {
 
   const [form, setForm] = useState<SystemSettingsState>(settings);
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
+  const [domainsInput, setDomainsInput] = useState(settings.allowedEmailDomains.join(", "));
 
   // Sync if settings load or update
   React.useEffect(() => {
     setForm(settings);
+    setDomainsInput(settings.allowedEmailDomains.join(", "));
   }, [settings]);
 
   const isDirty = JSON.stringify(form) !== JSON.stringify(settings);

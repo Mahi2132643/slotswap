@@ -10,8 +10,6 @@ import {
   Bell,
   User,
   LogOut,
-  RotateCcw,
-  ExternalLink,
 } from "lucide-react";
 import { useNotifications, useProfile } from "@/lib/mock/api";
 import { useToast } from "./Toast";
@@ -21,7 +19,6 @@ export function StudentSidebar() {
   const router = useRouter();
   const { unreadCount } = useNotifications();
   const { student } = useProfile();
-  const { toast } = useToast();
   const [realUser, setRealUser] = useState<{
     name: string;
     studentId?: string;
@@ -70,10 +67,6 @@ export function StudentSidebar() {
     },
     { label: "Profile", href: "/profile", icon: User },
   ];
-
-  const handleResetData = () => {
-    toast("Demo data reset is disabled in live mode");
-  };
 
   return (
     <aside className="hidden lg:flex flex-col w-64 border-r border-[#16231F]/15 bg-[#F4F6F3] shrink-0 min-h-screen sticky top-0 h-screen p-4 text-left justify-between">
@@ -132,18 +125,8 @@ export function StudentSidebar() {
         </nav>
       </div>
 
-      {/* Footer: User profile & demo actions */}
+      {/* Footer: User profile & actions */}
       <div className="pt-4 border-t border-[#16231F]/10 space-y-2">
-        {/* Reset Demo Data Button */}
-        <button
-          type="button"
-          onClick={handleResetData}
-          className="w-full flex items-center gap-2 px-3 py-1.5 rounded-[6px] text-[11px] font-medium text-[#16231F]/70 hover:bg-[#16231F]/5 transition"
-        >
-          <RotateCcw className="w-3.5 h-3.5" />
-          <span>Reset demo data</span>
-        </button>
-
         {/* User Card */}
         <div className="p-2.5 rounded-[8px] bg-white border border-[#16231F]/15">
           <p className="font-semibold text-xs text-[#16231F] truncate">
