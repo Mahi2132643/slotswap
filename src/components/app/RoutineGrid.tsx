@@ -56,7 +56,7 @@ export function RoutineGrid({
   return (
     <div className="w-full text-left">
       {/* Mobile Agenda View (< md) */}
-      <div className={`md:hidden ${compact ? "hidden" : "block"}`}>
+      <div className="md:hidden block">
         <div className="flex items-center justify-between mb-3 border-b border-[#16231F]/15 pb-2">
           {/* Day selection tabs */}
           <div className="flex gap-1 overflow-x-auto pb-1">
@@ -168,11 +168,12 @@ export function RoutineGrid({
             {/* Empty check for selected day */}
             {enrollments.filter((e) =>
               e.section.schedule.some((s) => s.day === selectedMobileDay)
-            ).length === 0 && (
-              <p className="text-xs text-[#16231F]/50 py-6 text-center border border-dashed border-[#16231F]/15 rounded-[8px] bg-white">
-                No classes scheduled for {DAY_LABELS[selectedMobileDay]}.
-              </p>
-            )}
+            ).length === 0 &&
+              ghostBlocks.filter((g) => g.day === selectedMobileDay).length === 0 && (
+                <p className="text-xs text-[#16231F]/50 py-6 text-center border border-dashed border-[#16231F]/15 rounded-[8px] bg-white">
+                  No classes scheduled for {DAY_LABELS[selectedMobileDay]}.
+                </p>
+              )}
           </div>
         ) : null}
       </div>

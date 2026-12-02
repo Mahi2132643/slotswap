@@ -21,39 +21,6 @@ export function Navbar() {
   const pathname = usePathname();
 
   useEffect(() => {
-    // Helper to inspect client storage (for mock demo sessions)
-    const checkStorage = () => {
-      try {
-        const mockAdmin = sessionStorage.getItem("slotswap_admin_store_v1");
-        const mockStudent = sessionStorage.getItem("slotswap_mock_store_v1");
-
-        if (mockAdmin) {
-          const parsed = JSON.parse(mockAdmin);
-          if (parsed.currentAdmin) {
-            return {
-              name: parsed.currentAdmin.name,
-              email: parsed.currentAdmin.email,
-              role: "ADMIN",
-            };
-          }
-        }
-
-        if (mockStudent) {
-          const parsed = JSON.parse(mockStudent);
-          if (parsed.student) {
-            return {
-              name: parsed.student.name,
-              email: parsed.student.email,
-              role: "STUDENT",
-              studentId: parsed.student.studentId,
-            };
-          }
-        }
-      } catch {}
-      return null;
-    };
-
-    // 1. Check real backend session
     fetch("/api/users/me")
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
@@ -65,15 +32,10 @@ export function Navbar() {
             studentId: data.studentId,
           });
         } else {
-          // Fall back to client demo store
-          const storageUser = checkStorage();
-          setCurrentUser(storageUser);
+          setCurrentUser(null);
         }
       })
-      .catch(() => {
-        const storageUser = checkStorage();
-        setCurrentUser(storageUser);
-      });
+      .catch(() => setCurrentUser(null));
   }, [pathname]);
 
   const handleLogout = async () => {

@@ -142,6 +142,10 @@ export function useAdminUser(id: string) {
       await api.del(`/api/admin/users/${id}/sessions`);
       await sessions.refetch();
     },
+    revokeSession: async (sessionId: string) => {
+      await api.del(`/api/admin/users/${id}/sessions/${sessionId}`);
+      await sessions.refetch();
+    },
     updateStudentId: async (studentId: string) => {
       await api.patch(`/api/admin/users/${id}`, { studentId });
       await q.refetch();
@@ -180,8 +184,13 @@ export function useAdminSwap(id: string) {
 }
 
 // useAdminRequests
+export type AdminRequestRow = SwapRequest & {
+  student?: AdminUser;
+  matchedSwapStatus?: string | null;
+};
+
 export function useAdminRequests() {
-  const q = useAsync(() => api.get<any[]>("/api/admin/requests"), []);
+  const q = useAsync(() => api.get<AdminRequestRow[]>("/api/admin/requests"), []);
   return {
     requests: q.data ?? [],
     loading: q.loading,
@@ -414,4 +423,20 @@ export function useAdminAnalytics(rangeDays = 30): {
 // useAdminOverview (new)
 export function useAdminOverview() {
   return useAsync(() => api.get<any>("/api/admin/overview"), []);
+}
+
+
+export function useAdminContactMessages() {
+  const q = useAsync(() => api.get<{ items: Array<{ id: number; name: string; email: string; subject: string; message: string; status: string; createdAt: string; resolvedAt?: string | null }>; total: number }>('/api/admin/contact?pageSize=100'), []);
+  return {
+    messages: q.data?.items ?? [],
+    total: q.data?.total ?? 0,
+    loading: q.loading,
+    error: q.error,
+    refetch: q.refetch,
+    updateStatus: async (id: number | string, status: 'OPEN' | 'RESOLVED' | 'NEW') => {
+      await api.patch(`/api/admin/contact/${id}`, { status });
+      await q.refetch();
+    },
+  };
 }

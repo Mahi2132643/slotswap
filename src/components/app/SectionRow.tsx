@@ -19,7 +19,7 @@ export function SectionRow({
   disabled = false,
 }: SectionRowProps) {
   const isFull = section.seatsLeft === 0;
-  const isRowDisabled = disabled || isFull;
+  const isRowDisabled = disabled;
   const color = getCourseColor(section.courseCode);
 
   return (
