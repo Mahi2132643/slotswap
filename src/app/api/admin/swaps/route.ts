@@ -21,7 +21,7 @@ export const GET = handle(async (req: NextRequest) => {
   const status = req.nextUrl.searchParams.get("status")?.trim();
 
   const chains = await prisma.swapChain.findMany({
-    where: status && status !== "ALL" ? { status: status as any } : {},
+    where: status && status !== "ALL" ? { status: status as "AWAITING_CONFIRMATION" | "CONFIRMED" | "COMPLETED" | "DECLINED" | "CANCELLED" | "EXPIRED" } : {},
     include,
     orderBy: { createdAt: "desc" },
     take: 500,

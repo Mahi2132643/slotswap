@@ -29,8 +29,22 @@ import {
 function UsersTableContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  // URL state
+  const qParam = searchParams.get("q") || "";
+  const roleFilter = searchParams.get("role") || "ALL";
+  const statusFilter = searchParams.get("status") || "ALL";
+  const deptFilter = searchParams.get("dept") || "ALL";
+  const page = parseInt(searchParams.get("page") || "1", 10);
+  const pageSize = parseInt(searchParams.get("pageSize") || "10", 10);
+  const sort = searchParams.get("sort") || "name";
+
+  const [departments, setDepartments] = useState<{ id: string; code: string }[]>([]);
+  React.useEffect(() => { fetch("/api/departments").then(r=>r.ok?r.json():[]).then(d=>Array.isArray(d)&&setDepartments(d)).catch(()=>{}); }, []);
+  const deptId = departments.find(d => d.code === deptFilter)?.id;
+
   const {
     users,
+    total,
     currentAdmin,
     loading,
     error,
@@ -39,17 +53,8 @@ function UsersTableContent() {
     reactivateUser,
     deleteUser,
     revokeSessions,
-  } = useAdminUsers();
+  } = useAdminUsers({ q: qParam, role: roleFilter, status: statusFilter, departmentId: deptFilter !== "ALL" ? deptId : undefined, page, pageSize, sort });
   const { toast } = useToast();
-
-  // URL state
-  const q = searchParams.get("q") || "";
-  const roleFilter = searchParams.get("role") || "ALL";
-  const statusFilter = searchParams.get("status") || "ALL";
-  const deptFilter = searchParams.get("dept") || "ALL";
-  const page = parseInt(searchParams.get("page") || "1", 10);
-  const pageSize = parseInt(searchParams.get("pageSize") || "10", 10);
-  const sort = searchParams.get("sort") || "name";
 
   const updateParam = (key: string, val: string) => {
     const params = new URLSearchParams(searchParams.toString());
@@ -73,31 +78,13 @@ function UsersTableContent() {
   // Safety checks
   const activeAdminsCount = users.filter((u) => u.role === "ADMIN" && u.status === "ACTIVE").length;
 
-  const isSelf = (userId: string) => userId === currentAdmin.id;
+  const isSelf = (userId: string) => userId === currentAdmin?.id;
   const isLastAdmin = (user: AdminUser) => user.role === "ADMIN" && activeAdminsCount <= 1;
 
-  // Filtered and Sorted users
-  const filteredUsers = useMemo(() => {
-    return users.filter((u) => {
-      if (roleFilter !== "ALL" && u.role !== roleFilter) return false;
-      if (statusFilter !== "ALL" && u.status !== statusFilter) return false;
-      if (deptFilter !== "ALL" && u.departmentCode !== deptFilter) return false;
-
-      if (q.trim()) {
-        const query = q.toLowerCase();
-        const mName = u.name.toLowerCase().includes(query);
-        const mEmail = u.email.toLowerCase().includes(query);
-        const mId = u.studentId?.toLowerCase().includes(query) || false;
-        if (!mName && !mEmail && !mId) return false;
-      }
-      return true;
-    });
-  }, [users, q, roleFilter, statusFilter, deptFilter]);
-
-  // Pagination slice
-  const totalItems = filteredUsers.length;
-  const totalPages = Math.ceil(totalItems / pageSize) || 1;
-  const paginatedUsers = filteredUsers.slice((page - 1) * pageSize, page * pageSize);
+  // Server-side filtering/pagination/sort is handled by useAdminUsers
+  const paginatedUsers = users;
+  const totalItems = total;
+  const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
 
   const toggleSelectAll = () => {
     if (selectedIds.length === paginatedUsers.length) setSelectedIds([]);
@@ -160,7 +147,7 @@ function UsersTableContent() {
             <Search className="w-4 h-4 absolute left-3 top-2.5 text-[#16231F]/40" />
             <input
               type="text"
-              value={q}
+              value={qParam}
               onChange={(e) => updateParam("q", e.target.value)}
               placeholder="Search by name, email, or student ID..."
               className="w-full pl-9 pr-3 py-1.5 rounded-[8px] border border-[#16231F]/20 bg-white text-xs text-[#16231F] focus:ring-2 focus:ring-[#1D5B4A] focus:outline-none"
@@ -188,6 +175,27 @@ function UsersTableContent() {
               <option value="ACTIVE">Active</option>
               <option value="SUSPENDED">Suspended</option>
             </select>
+            <select
+              value={sort}
+              onChange={(e) => updateParam("sort", e.target.value)}
+              className="p-1.5 rounded-[8px] border border-[#16231F]/20 text-xs bg-white"
+            >
+              <option value="name">Sort: Name</option>
+              <option value="email">Sort: Email</option>
+              <option value="role">Sort: Role</option>
+              <option value="status">Sort: Status</option>
+              <option value="reliability">Sort: Reliability</option>
+              <option value="newest">Sort: Newest</option>
+            </select>
+            <select
+              value={String(pageSize)}
+              onChange={(e) => updateParam("pageSize", e.target.value)}
+              className="p-1.5 rounded-[8px] border border-[#16231F]/20 text-xs bg-white"
+            >
+              <option value="10">10 / page</option>
+              <option value="20">20 / page</option>
+              <option value="50">50 / page</option>
+            </select>
 
             <select
               value={deptFilter}
@@ -195,11 +203,9 @@ function UsersTableContent() {
               className="p-1.5 rounded-[8px] border border-[#16231F]/20 text-xs bg-white"
             >
               <option value="ALL">All Depts</option>
-              <option value="CSE">CSE</option>
-              <option value="EEE">EEE</option>
-              <option value="BBA">BBA</option>
-              <option value="ENG">ENG</option>
-              <option value="MAT">MAT</option>
+              {departments.map((d) => (
+                <option key={d.id} value={d.code}>{d.code}</option>
+              ))}
             </select>
           </div>
         </div>

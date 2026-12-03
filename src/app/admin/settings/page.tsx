@@ -18,6 +18,7 @@ export default function AdminSettingsPage() {
 
   // Sync if settings load or update
   React.useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- sync form from loaded settings
     setForm(settings);
     setDomainsInput(settings.allowedEmailDomains.join(", "));
   }, [settings]);

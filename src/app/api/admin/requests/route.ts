@@ -10,7 +10,7 @@ export const GET = handle(async (req: NextRequest) => {
   const status = req.nextUrl.searchParams.get("status")?.trim();
 
   const requests = await prisma.swapRequest.findMany({
-    where: status && status !== "ALL" ? { status: status as any } : {},
+    where: status && status !== "ALL" ? { status: status as "OPEN" | "MATCHED" | "AWAITING_CONFIRMATION" | "COMPLETED" | "CANCELLED" } : {},
     include: {
       user: { include: { profile: { include: { department: true } } } },
       heldSection: { include: { course: true, slots: true } },

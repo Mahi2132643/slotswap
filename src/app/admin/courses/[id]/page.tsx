@@ -120,23 +120,17 @@ function CourseDetailContent({ id }: { id: string }) {
 
     if (editingSection) {
       updateSection(editingSection.id, {
-        sectionNumber: secNum,
         faculty: facultyCode.toUpperCase(),
         room,
         totalSeats: capacity,
-        schedule: slots,
       });
       toast(`Updated Section ${secNum}`);
     } else {
       addSection({
-        courseCode: course!.code,
-        courseTitle: course!.title,
         sectionNumber: secNum,
         faculty: facultyCode.toUpperCase(),
         room,
-        credits: course!.credits,
         totalSeats: capacity,
-        seatsLeft: capacity,
         schedule: slots,
       });
       toast(`Created Section ${secNum}`);

@@ -76,7 +76,7 @@ export default function SectionCSVImportPage() {
   const handleExecuteImport = async () => {
     const validRows = parsedData.rows.filter((r) => r.isValid);
     try {
-      const res = await api.post<{ imported: number; skipped: number; errors: any[] }>(
+      const res = await api.post<{ imported: number; skipped: number; errors: Array<{ row?: number; error?: string }> }>(
         "/api/admin/sections/import",
         {
           rows: validRows.map((r) => ({
@@ -100,8 +100,8 @@ export default function SectionCSVImportPage() {
       if (res.skipped > 0) toast(`${res.skipped} rows skipped (duplicates/invalid)`, "error");
       setConfirmModalOpen(false);
       setStep(3);
-    } catch (e: any) {
-      toast(e?.message || "Import failed", "error");
+    } catch (e: unknown) {
+      toast(e instanceof Error ? e.message : "Import failed", "error");
     }
   };
 

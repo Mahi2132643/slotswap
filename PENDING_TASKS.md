@@ -1,3 +1,5 @@
+> **Status update (2026-12-03, code-traversed):** This file is partially historical. For the current verified remaining-issues snapshot, see [`STILL_NOT_FIXED.md`](./STILL_NOT_FIXED.md). `tsc --noEmit` passes and repo eslint reports 0 errors / 100 warnings. Do not treat unchecked items below as current truth without code verification.
+
 # SlotSwap — Static-to-Dynamic Implementation Task Tree
 
 > **Goal:** Turn the current static/mock UI prototype (`src/lib/mock/*` + `sessionStorage` + hardcoded values) into a fully dynamic, database-backed application.

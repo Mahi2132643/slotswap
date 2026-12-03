@@ -12,7 +12,7 @@ export const GET = handle(async (req: NextRequest) => {
   const page = Math.max(1, parseInt(sp.get("page") || "1", 10));
   const pageSize = Math.min(200, Math.max(1, parseInt(sp.get("pageSize") || "50", 10)));
 
-  const where: any = {};
+  const where: Record<string, unknown> = {};
   if (action && action !== "ALL") where.action = action;
   if (q) {
     where.OR = [

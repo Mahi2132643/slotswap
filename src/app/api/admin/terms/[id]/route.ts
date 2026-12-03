@@ -55,7 +55,7 @@ export const PATCH = handle(async (req: NextRequest, ctx) => {
     targetType: "TERM",
     targetId: id,
     targetLabel: result.name,
-    details: Object.entries(parsed).map(([field, newValue]) => ({ field, oldValue: (before as any)[field], newValue })),
+    details: Object.entries(parsed).map(([field, newValue]) => ({ field, oldValue: (before as Record<string, unknown>)[field], newValue })),
   });
 
   return NextResponse.json(termToAdmin(result));

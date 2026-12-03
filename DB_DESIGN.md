@@ -16,18 +16,18 @@ Complete PostgreSQL + Prisma database design extending the existing schema in [p
 | `AuthToken` | `id`, `userId`, `type`, `tokenHash` (unique), `expiresAt`, `usedAt`, `createdAt` | `/api/auth/verify-email`, `reset-password` |
 | `ContactMessage` | `id` (Int autoincrement), `name`, `email`, `subject`, `message`, `status`, `createdAt` | `/api/contact` |
 
-### New Tables Needed for Full Dynamic Functionality
-| Model | Replaces Mock / Static Source |
+### Dynamic Domain Tables (Implemented)
+| Model | Purpose / Replaced Mock Source |
 | --- | --- |
-| `Term` | `initialTerms` in [admin-seed.ts](src/lib/mock/admin-seed.ts), hardcoded `"Fall 2026"` & 3-day banner |
-| `Course` | `initialCourses` in [admin-seed.ts](src/lib/mock/admin-seed.ts) |
-| `Section` & `SectionSlot` | `catalogSections` in [seed.ts](src/lib/mock/seed.ts) & `TimeSlotSchedule` |
-| `Enrollment` | `initialEnrollments` in [seed.ts](src/lib/mock/seed.ts) (`useRoutine`) |
-| `SwapRequest`, `SwapRequestTarget`, `SwapRequestEvent` | `initialRequests` in [seed.ts](src/lib/mock/seed.ts) (`useRequests`) |
-| `SwapChain` & `SwapParticipant` | `createInitialSwaps()` in [seed.ts](src/lib/mock/seed.ts) (`useSwaps`) |
-| `Notification` | `initialNotifications` in [seed.ts](src/lib/mock/seed.ts) (`useNotifications`) |
-| `AuditLog` | `initialAuditLogs` in [admin-seed.ts](src/lib/mock/admin-seed.ts) (`useAdminAuditLogs`) |
-| `SystemSettings` | `initialSystemSettings` in [admin-seed.ts](src/lib/mock/admin-seed.ts) (`useAdminSettings`) |
+| `Term` | Active term, swap window state/dates (replaced mock term seed and hardcoded banners) |
+| `Course` | Course catalog (replaced mock course seed) |
+| `Section` & `SectionSlot` | Section catalog and weekly schedule slots (replaced mock section catalog) |
+| `Enrollment` | Student routine enrollments (replaced mock routine state) |
+| `SwapRequest`, `SwapRequestTarget`, `SwapRequestEvent` | Swap request lifecycle, targets, and timeline events (replaced mock requests) |
+| `SwapChain` & `SwapParticipant` | Direct/3-way swap proposals and participant confirmation state (replaced mock swaps) |
+| `Notification` | In-app notifications (replaced mock notifications) |
+| `AuditLog` | Admin/system audit trail (replaced mock audit logs) |
+| `SystemSettings` | Admin-configurable matching/swap rules (replaced mock settings) |
 
 ---
 

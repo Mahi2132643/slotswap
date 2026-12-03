@@ -19,11 +19,11 @@ export default function ApiDocPage() {
   const paths = Object.entries(swaggerSpec.paths);
 
   // Group endpoints by tag
-  const grouped: Record<string, { path: string; method: string; details: any }[]> = {};
+  const grouped: Record<string, { path: string; method: string; details: Record<string, unknown> }[]> = {};
 
   paths.forEach(([pathStr, methods]) => {
-    Object.entries(methods).forEach(([method, details]: [string, any]) => {
-      const tag = details.tags?.[0] || "General";
+    Object.entries(methods as Record<string, Record<string, unknown>>).forEach(([method, details]) => {
+      const tag = Array.isArray(details.tags) ? String(details.tags[0]) : "General";
       if (!grouped[tag]) grouped[tag] = [];
       grouped[tag].push({ path: pathStr, method, details });
     });
@@ -87,23 +87,23 @@ export default function ApiDocPage() {
                           {path}
                         </code>
                         <span className="text-xs text-[#16231F]/60 ml-auto hidden sm:inline">
-                          {details.summary}
+                          {String(details.summary ?? "")}
                         </span>
                       </div>
 
                       {/* Description */}
                       <p className="text-xs sm:text-sm text-[#16231F]/80 leading-relaxed">
-                        {details.description}
+                        {String(details.description ?? "")}
                       </p>
 
                       {/* Query or Path Parameters */}
-                      {details.parameters && details.parameters.length > 0 && (
+                      {Array.isArray(details.parameters) && details.parameters.length > 0 && (
                         <div className="pt-2 border-t border-[#16231F]/10">
                           <p className="text-[11px] font-bold uppercase tracking-wider text-[#16231F]/60 mb-2">
                             Parameters
                           </p>
                           <div className="flex flex-wrap gap-2 text-xs">
-                            {details.parameters.map((param: any, pIdx: number) => (
+                            {(details.parameters as Array<{name?:string;in?:string;required?:boolean}>).map((param, pIdx) => (
                               <span
                                 key={pIdx}
                                 className="px-2 py-1 rounded-[4px] bg-[#F4F6F3] border border-[#16231F]/15 font-mono text-[11px]"
@@ -121,7 +121,7 @@ export default function ApiDocPage() {
                         <span className="text-[11px] font-bold uppercase tracking-wider text-[#16231F]/60">
                           Responses:
                         </span>
-                        {Object.entries(details.responses).map(([code, resp]: [string, any]) => (
+                        {Object.entries((details.responses ?? {}) as Record<string, { description?: string }>).map(([code, resp]) => (
                           <span
                             key={code}
                             className={`px-2 py-0.5 rounded-[4px] font-mono text-[11px] font-semibold ${

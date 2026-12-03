@@ -18,7 +18,7 @@ function RequestsTableContent() {
   const searchParams = useSearchParams();
   const { requests, loading, error } = useAdminRequests();
 
-  const [activeRequest, setActiveRequest] = useState<any | null>(null);
+  const [activeRequest, setActiveRequest] = useState<(typeof requests)[number] | null>(null);
 
   const statusFilter = searchParams.get("status") || "ALL";
   const q = searchParams.get("q") || "";
@@ -136,7 +136,7 @@ function RequestsTableContent() {
 
                       <td className="py-2.5 px-3">
                         <div className="flex items-center gap-1.5 flex-wrap">
-                          {r.wantedSections.map((w: any) => (
+                          {r.wantedSections.map((w) => (
                             <span
                               key={w.id}
                               className="px-1.5 py-0.2 rounded bg-[#F4F6F3] border border-[#16231F]/10 text-[11px] tabular-nums"
@@ -212,7 +212,7 @@ function RequestsTableContent() {
             <div className="space-y-2">
               <h3 className="font-bold text-[#16231F]">Candidate Target Sections:</h3>
               <div className="space-y-1.5">
-                {activeRequest.wantedSections.map((s: any) => (
+                {activeRequest.wantedSections.map((s) => (
                   <div
                     key={s.id}
                     className="p-2.5 rounded-[6px] border border-[#16231F]/15 flex items-center justify-between"
@@ -221,7 +221,7 @@ function RequestsTableContent() {
                       Sec {s.sectionNumber} · {s.faculty} · Room {s.room}
                     </span>
                     <span className="font-mono text-[#16231F]/60">
-                      {s.schedule.map((slot: any) => `${slot.day} ${slot.slot}`).join(", ")}
+                      {s.schedule.map((slot) => `${slot.day} ${slot.slot}`).join(", ")}
                     </span>
                   </div>
                 ))}

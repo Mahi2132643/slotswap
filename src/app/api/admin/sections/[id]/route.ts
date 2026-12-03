@@ -28,7 +28,7 @@ export const PATCH = handle(async (req: NextRequest, ctx) => {
     targetType: "SECTION",
     targetId: id,
     targetLabel: `${before.course.code} Sec ${before.sectionNumber}`,
-    details: Object.entries(parsed).map(([field, newValue]) => ({ field, oldValue: (before as any)[field], newValue })),
+    details: Object.entries(parsed).map(([field, newValue]) => ({ field, oldValue: (before as Record<string, unknown>)[field], newValue })),
   });
   return NextResponse.json({ ok: true });
 });

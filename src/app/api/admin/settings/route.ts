@@ -38,7 +38,7 @@ export const PATCH = handle(async (req: NextRequest) => {
     targetType: "SETTINGS",
     targetId: "default",
     targetLabel: "Matching Rules",
-    details: Object.entries(parsed).map(([field, newValue]) => ({ field, oldValue: (before as any)[field], newValue })),
+    details: Object.entries(parsed).map(([field, newValue]) => ({ field, oldValue: (before as Record<string, unknown>)[field], newValue })),
   });
   return NextResponse.json(settingsToAdmin(updated));
 });

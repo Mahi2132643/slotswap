@@ -74,8 +74,8 @@ export const POST = handle(async (req: NextRequest) => {
         continue;
       }
 
-      const slots = [{ day: r.day1 as any, slot: r.time1 }];
-      if (r.day2 && r.time2) slots.push({ day: r.day2 as any, slot: r.time2 });
+      const slots = [{ day: r.day1 as "SUN"|"MON"|"TUE"|"WED"|"THU"|"FRI"|"SAT", slot: r.time1 }];
+      if (r.day2 && r.time2) slots.push({ day: r.day2 as "SUN"|"MON"|"TUE"|"WED"|"THU"|"FRI"|"SAT", slot: r.time2 });
 
       await tx.section.create({
         data: {

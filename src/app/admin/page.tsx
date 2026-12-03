@@ -179,7 +179,7 @@ export default function AdminOverviewPage() {
             {recentAudits.length === 0 && (
               <div className="py-2.5 text-[#16231F]/60">No audit activity yet.</div>
             )}
-            {recentAudits.map((item: any) => (
+            {recentAudits.map((item) => (
               <div key={item.id} className="py-2.5 flex items-start justify-between gap-3">
                 <div>
                   <span className="font-bold text-[#16231F]">

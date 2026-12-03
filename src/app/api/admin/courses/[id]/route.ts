@@ -44,7 +44,7 @@ export const PATCH = handle(async (req: NextRequest, ctx) => {
     targetLabel: `${course.code} (${course.title})`,
     details: Object.entries(parsed).map(([field, newValue]) => ({
       field,
-      oldValue: (before as any)[field],
+      oldValue: (before as Record<string, unknown>)[field],
       newValue,
     })),
   });
