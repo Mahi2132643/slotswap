@@ -18,7 +18,7 @@ export const GET = handle(async (req: NextRequest) => {
   const rawPageSize = parseInt(searchParams.get("pageSize") || "20", 10);
   const pageSize = Math.min(100, Math.max(1, isNaN(rawPageSize) ? 20 : rawPageSize));
 
-  const whereClause: any = {};
+  const whereClause: Record<string, unknown> = {};
 
   if (q) {
     whereClause.OR = [

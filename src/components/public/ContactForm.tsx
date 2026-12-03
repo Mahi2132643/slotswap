@@ -81,9 +81,9 @@ export function ContactForm() {
       }
 
       setStatus("success");
-    } catch (err: any) {
+    } catch (err: unknown) {
       setStatus("error");
-      setErrorMessage(err.message || "An unexpected error occurred. Please try again.");
+      setErrorMessage((err instanceof Error ? err.message : "An unexpected error occurred. Please try again."));
     }
   };
 

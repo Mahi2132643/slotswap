@@ -22,18 +22,18 @@ function useAsync<T>(fn: () => Promise<T>, deps: unknown[]) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- deps are caller-controlled
   const refetch = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
       setData(await fn());
-    } catch (e: any) {
-      setError(e?.message || "Something went wrong");
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : "Something went wrong");
     } finally {
       setLoading(false);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, deps);
+  }, deps); // eslint-disable-line react-hooks/exhaustive-deps, react-hooks/use-memo
 
   useEffect(() => {
     refetch();
@@ -44,9 +44,25 @@ function useAsync<T>(fn: () => Promise<T>, deps: unknown[]) {
 }
 
 // useAdminUsers
-export function useAdminUsers() {
-  const q = useAsync(() => api.get<{ items: AdminUser[]; total: number }>("/api/admin/users?pageSize=100"), []);
-  const me = useAsync(() => api.get<any>("/api/users/me"), []);
+export function useAdminUsers(opts?: { q?: string; role?: string; status?: string; departmentId?: string; page?: number; pageSize?: number; sort?: string }) {
+  const qParam = opts?.q ?? "";
+  const role = opts?.role ?? "ALL";
+  const status = opts?.status ?? "ALL";
+  const departmentId = opts?.departmentId ?? "";
+  const page = opts?.page ?? 1;
+  const pageSize = opts?.pageSize ?? 10;
+  const sort = opts?.sort ?? "name";
+  const params = new URLSearchParams();
+  if (qParam) params.set("q", qParam);
+  if (role && role !== "ALL") params.set("role", role);
+  if (status && status !== "ALL") params.set("status", status);
+  if (departmentId) params.set("departmentId", departmentId);
+  params.set("page", String(page));
+  params.set("pageSize", String(pageSize));
+  params.set("sort", sort);
+  const key = params.toString();
+  const q = useAsync(() => api.get<{ items: AdminUser[]; total: number }>(`/api/admin/users?${key}`), [key]);
+  const me = useAsync(() => api.get<AdminUser | null>("/api/auth/me"), []);
 
   return {
     users: q.data?.items ?? [],
@@ -83,7 +99,9 @@ export function useAdminUsers() {
 
 // useAdminUser(id)
 export function useAdminUser(id: string) {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- dynamic admin payload
   const q = useAsync(() => api.get<any>(`/api/admin/users/${id}`), [id]);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- dynamic session payload
   const sessions = useAsync(() => api.get<any[]>(`/api/admin/users/${id}/sessions`), [id]);
 
   const user = q.data
@@ -283,7 +301,7 @@ export function useAdminCourse(id: string) {
     deleteCourse: async () => {
       await api.del(`/api/admin/courses/${id}`);
     },
-    addSection: async (sec: any) => {
+    addSection: async (sec: { sectionNumber: number; faculty: string; room: string; totalSeats: number; schedule: Array<{day:string;slot:string}> }) => {
       const term = (termsQ.data ?? []).find((t) => t.status === "ACTIVE") ?? termsQ.data?.[0];
       await api.post("/api/admin/sections", {
         courseId: id,
@@ -297,7 +315,7 @@ export function useAdminCourse(id: string) {
       });
       await sectionsQ.refetch();
     },
-    updateSection: async (sectionId: string, updates: any) => {
+    updateSection: async (sectionId: string, updates: { faculty?: string; room?: string; totalSeats?: number }) => {
       await api.patch(`/api/admin/sections/${sectionId}`, {
         ...(updates.faculty ? { facultyCode: updates.faculty } : {}),
         ...(updates.room ? { room: updates.room } : {}),
@@ -338,7 +356,7 @@ export function useAdminTerms() {
       });
       await q.refetch();
     },
-    updateTerm: async (termId: string, data: any) => {
+    updateTerm: async (termId: string, data: Partial<Term>) => {
       await api.patch(`/api/admin/terms/${termId}`, data);
       await q.refetch();
     },
@@ -420,9 +438,24 @@ export function useAdminAnalytics(rangeDays = 30): {
   return { analytics: q.data ?? empty, loading: q.loading };
 }
 
+type AdminOverview = {
+  counts: {
+    totalStudents: number;
+    activeStudents: number;
+    suspendedStudents: number;
+    unverified: number;
+    departments: number;
+    openRequests: number;
+    awaitingSwaps: number;
+    completedSwaps: number;
+  };
+  activeTerm: { id: string; name: string; swapWindowOpen: boolean; swapWindowClosesAt: string } | null;
+  recentAudits: Array<{ id: string; action: string; targetLabel?: string; timestamp: string }>;
+};
+
 // useAdminOverview (new)
 export function useAdminOverview() {
-  return useAsync(() => api.get<any>("/api/admin/overview"), []);
+  return useAsync(() => api.get<AdminOverview>("/api/admin/overview"), []);
 }
 
 

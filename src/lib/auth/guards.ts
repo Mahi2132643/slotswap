@@ -10,8 +10,8 @@ export async function requireUser() {
   try {
     const cookieStore = await cookies();
     token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
-  } catch (err: any) {
-    if (err?.digest === "HANGING_PROMISE_REJECTION") {
+  } catch (err: unknown) {
+    if (err && typeof err === "object" && "digest" in err && (err as {digest?:string}).digest === "HANGING_PROMISE_REJECTION") {
       throw err;
     }
   }

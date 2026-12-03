@@ -31,6 +31,7 @@ export function TypeToConfirmDialog({
 
   useEffect(() => {
     if (open) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- reset controlled inputs when dialog opens
       setTypedText("");
       setReason("");
     }

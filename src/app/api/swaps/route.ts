@@ -23,7 +23,7 @@ export const GET = handle(async (req: NextRequest) => {
   const chains = await prisma.swapChain.findMany({
     where: {
       participants: { some: { userId: user.id } },
-      ...(status && status !== "ALL" ? { status: status as any } : {}),
+      ...(status && status !== "ALL" ? { status: status as "AWAITING_CONFIRMATION" | "CONFIRMED" | "COMPLETED" | "DECLINED" | "CANCELLED" | "EXPIRED" } : {}),
     },
     include: chainInclude,
     orderBy: { createdAt: "desc" },

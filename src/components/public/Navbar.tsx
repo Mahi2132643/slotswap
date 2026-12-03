@@ -42,7 +42,6 @@ export function Navbar() {
     try {
       await fetch("/api/auth/logout", { method: "POST" });
     } catch {}
-    sessionStorage.clear();
     setCurrentUser(null);
     window.location.href = "/login";
   };

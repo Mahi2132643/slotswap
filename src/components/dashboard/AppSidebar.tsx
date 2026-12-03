@@ -53,7 +53,7 @@ export function AppSidebar({ user }: AppSidebarProps) {
   const isSettingsActive = pathname === "/dashboard/settings";
   const homeHref = isAdmin ? "/admin" : "/dashboard";
 
-  const NavContent = () => (
+  const navContent = (
     <div className="flex flex-col h-full justify-between p-4 text-[#16231F]">
       <div className="space-y-6">
         {/* Brand / Logo */}
@@ -175,7 +175,7 @@ export function AppSidebar({ user }: AppSidebarProps) {
       {mobileOpen && (
         <div className="md:hidden fixed inset-0 z-40 bg-black/40 flex">
           <div className="w-64 bg-[#F4F6F3] h-full shadow-xl">
-            <NavContent />
+            {navContent}
           </div>
           <div className="flex-1" onClick={() => setMobileOpen(false)} />
         </div>
@@ -183,7 +183,7 @@ export function AppSidebar({ user }: AppSidebarProps) {
 
       {/* Desktop Persistent Sidebar */}
       <aside className="hidden md:flex flex-col w-60 border-r border-[#16231F]/15 bg-[#F4F6F3] shrink-0 min-h-screen sticky top-0 h-screen">
-        <NavContent />
+        {navContent}
       </aside>
     </>
   );

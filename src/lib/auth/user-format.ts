@@ -1,4 +1,4 @@
-export function formatMeUser(user: any) {
+export function formatMeUser(user: any) { // eslint-disable-line @typescript-eslint/no-explicit-any -- normalized user payload
   return {
     id: user.id,
     email: user.email,

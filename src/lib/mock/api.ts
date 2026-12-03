@@ -56,7 +56,7 @@ function meToStudent(me: MeResponse): StudentProfile {
     swapsCompleted: me.totalSwapsCompleted,
     swapsCancelled: me.totalSwapsCancelled,
     preferredDays: me.preferredDays as DayOfWeek[],
-    preferredTimeRange: me.preferredTimeRange as any,
+    preferredTimeRange: me.preferredTimeRange as StudentProfile["preferredTimeRange"],
     allowMultiWaySwaps: me.allowMultiWaySwaps,
     notifyByEmail: me.notifyByEmail,
     notifyInApp: me.notifyInApp,
@@ -68,19 +68,19 @@ function useAsync<T>(fn: () => Promise<T>, deps: unknown[]) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- deps are caller-controlled
   const refetch = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
       const result = await fn();
       setData(result);
-    } catch (e: any) {
-      setError(e?.message || "Something went wrong");
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : "Something went wrong");
     } finally {
       setLoading(false);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, deps);
+  }, deps); // eslint-disable-line react-hooks/exhaustive-deps, react-hooks/use-memo
 
   useEffect(() => {
     refetch();
@@ -261,7 +261,7 @@ export function useProfile() {
   const deptsQ = useAsync(() => api.get<Dept[]>("/api/departments"), []);
 
   const updateProfile = async (data: Partial<StudentProfile>) => {
-    const payload: any = { ...data };
+    const payload: Record<string, unknown> = { ...data };
     // Translate department code -> id for the API
     if (data.department !== undefined) {
       const dept = (deptsQ.data ?? []).find((d) => d.code === data.department);

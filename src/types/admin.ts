@@ -74,8 +74,8 @@ export interface AuditEntry {
   targetLabel: string;
   details?: {
     field?: string;
-    oldValue?: any;
-    newValue?: any;
+    oldValue?: unknown;
+    newValue?: unknown;
     reason?: string;
     summary?: string;
   }[];

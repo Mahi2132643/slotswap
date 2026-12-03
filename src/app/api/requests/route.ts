@@ -14,7 +14,7 @@ export const GET = handle(async (req: NextRequest) => {
   const requests = await prisma.swapRequest.findMany({
     where: {
       userId: user.id,
-      ...(status && status !== "ALL" ? { status: status as any } : {}),
+      ...(status && status !== "ALL" ? { status: status as "OPEN" | "MATCHED" | "AWAITING_CONFIRMATION" | "COMPLETED" | "CANCELLED" } : {}),
     },
     include: {
       heldSection: { include: { course: true, slots: true } },

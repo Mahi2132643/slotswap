@@ -69,7 +69,7 @@ export function parseAndValidateCSV(csvText: string): {
     }
 
     // Slot 1
-    if (!DAYS.includes(day1 as any)) {
+    if (!DAYS.includes(day1 as (typeof DAYS)[number])) {
       errors.push(`Invalid day1 '${day1}'. Allowed: SUN, MON, TUE, WED, THU`);
     }
     if (!VALID_TIMES.includes(time1)) {
@@ -78,7 +78,7 @@ export function parseAndValidateCSV(csvText: string): {
 
     // Slot 2 if specified
     if (day2) {
-      if (!DAYS.includes(day2 as any)) {
+      if (!DAYS.includes(day2 as (typeof DAYS)[number])) {
         errors.push(`Invalid day2 '${day2}'`);
       }
       if (!time2 || !VALID_TIMES.includes(time2)) {

@@ -39,7 +39,7 @@ export function StatLine({ label, value, subtext }: { label: string; value: stri
   );
 }
 
-export function DiffList({ diffs }: { diffs: { field?: string; oldValue?: any; newValue?: any; summary?: string }[] }) {
+export function DiffList({ diffs }: { diffs: { field?: string; oldValue?: unknown; newValue?: unknown; summary?: string }[] }) {
   return (
     <div className="space-y-1.5 text-xs font-mono">
       {diffs.map((d, i) => (

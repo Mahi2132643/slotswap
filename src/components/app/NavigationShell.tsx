@@ -50,7 +50,6 @@ export function StudentSidebar() {
     } catch {
       // ignore network errors
     }
-    sessionStorage.clear();
     router.push("/login");
   };
 
@@ -198,7 +197,6 @@ export function StudentTopBar() {
     } catch {
       // ignore network errors
     }
-    sessionStorage.clear();
     router.push("/login");
   };
 

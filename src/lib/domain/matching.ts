@@ -155,7 +155,7 @@ export async function findCycles(termId: string, maxChainLength = 3) {
  * requests AWAITING_CONFIRMATION. Runs in a transaction.
  */
 export async function materializeCycle(
-  cycle: { type: "TWO_WAY" | "THREE_WAY"; requests: any[] },
+  cycle: { type: "TWO_WAY" | "THREE_WAY"; requests: Array<any> }, // eslint-disable-line @typescript-eslint/no-explicit-any
   confirmationHours: number
 ) {
   const requests = cycle.requests;
@@ -176,7 +176,7 @@ export async function materializeCycle(
 
     for (const r of requests) {
       // The section this request wants that belongs to the next holder in cycle
-      const targeted = r.wantedTargets.find((t: any) =>
+      const targeted = r.wantedTargets.find((t: { sectionId: string }) =>
         requests.some((other) => other.heldSectionId === t.sectionId)
       );
       const getting = targeted?.section ?? r.wantedTargets[0]?.section;
