@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { verifySessionJwt } from "./src/lib/auth/jwt";
+import { verifySessionJwt } from "./lib/auth/jwt";
 
 export const config = {
   matcher: [

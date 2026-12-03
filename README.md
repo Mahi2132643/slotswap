@@ -1,36 +1,135 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# SlotSwap
 
-## Getting Started
+A university course section swapping platform built with [Next.js](https://nextjs.org), TypeScript, Tailwind CSS, and PostgreSQL with [Prisma ORM](https://www.prisma.io/). Students can post the section they hold and the sections they want, and SlotSwap matches 2-way and 3-way swap cycles while checking schedule clashes before confirmation.
 
-First, run the development server:
+## Prerequisites
+
+- **Node.js** (v20+ recommended) and **npm**
+- **PostgreSQL** (local instance or hosted database)
+
+## 1. Install Dependencies
+
+```bash
+npm install
+```
+
+## 2. Configure Environment Variables
+
+Copy `.env.example` to `.env` in the project root (`.env` is ignored by git):
+
+```bash
+cp .env.example .env
+```
+
+Or on Windows PowerShell:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+### Required Variables
+
+```env
+DATABASE_URL="postgresql://postgres:postgres@localhost:5432/slotswap?schema=public"
+AUTH_SECRET="replace-with-a-random-secret-at-least-32-characters-long"
+```
+
+You can generate a 32+ character `AUTH_SECRET` with:
+
+```bash
+node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+```
+
+### Optional Variables
+
+Defined in `src/lib/env.ts` (and `src/app/robots.ts` / `src/app/sitemap.ts`):
+
+```env
+APP_URL="http://localhost:3000"
+SESSION_DAYS=7
+ALLOWED_EMAIL_DOMAINS=""
+TRUST_PROXY="false"
+
+# SMTP (optional — if SMTP_HOST or SMTP_USER is omitted, emails are logged to the console)
+SMTP_HOST=""
+SMTP_PORT=587
+SMTP_USER=""
+SMTP_PASS=""
+SMTP_FROM="SlotSwap <no-reply@slotswap.example>"
+
+# Seed / Admin defaults
+ADMIN_EMAIL="admin@slotswap.example"
+ADMIN_PASSWORD="AdminPassword123"
+
+# SEO metadata base URL
+NEXT_PUBLIC_SITE_URL="https://slotswap.example"
+```
+
+## 3. Initialize the Database
+
+This project uses Prisma 7 with its configuration in `prisma7.config.ts`, and generates the Prisma Client into `src/generated/prisma` (gitignored).
+
+1. **Generate the Prisma Client:**
+
+   ```bash
+   npx prisma generate --config prisma7.config.ts
+   ```
+
+2. **Push the schema to your PostgreSQL database:**
+
+   ```bash
+   npx prisma db push --config prisma7.config.ts
+   ```
+
+   *(If you want to create migration history instead, run `npx prisma migrate dev --name init --config prisma7.config.ts`.)*
+
+3. **Seed initial data (departments, courses, terms, sections, settings, and demo accounts):**
+
+   ```bash
+   npx prisma db seed --config prisma7.config.ts
+   ```
+
+   Or run the seed script directly:
+
+   ```bash
+   npx tsx prisma/seed.ts
+   ```
+
+### Seeded Accounts
+
+All seeded users in `prisma/seed.ts` share the password from `ADMIN_PASSWORD` (default: `AdminPassword123`):
+
+- **Admin:** `nusrat.jahan@northsouth.edu`
+- **Student:** `tanvir.hasan@northsouth.edu`
+
+## 4. Run the Project
+
+### Development
 
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open [http://localhost:3000](http://localhost:3000) in your browser.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+- **API Documentation UI:** [http://localhost:3000/api-doc](http://localhost:3000/api-doc)
+- **OpenAPI JSON:** [http://localhost:3000/api/doc](http://localhost:3000/api/doc)
+- **HTTP Smoke Tests:** See `docs/auth-smoke-tests.http`
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+### Production
 
-## Learn More
+```bash
+npm run build
+npm run start
+```
 
-To learn more about Next.js, take a look at the following resources:
+## Useful Commands
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+| Command | Description |
+| --- | --- |
+| `npm run dev` | Start Next.js development server |
+| `npm run build` | Build production bundle |
+| `npm run start` | Start production server |
+| `npm run lint` | Run ESLint |
+| `npx tsc --noEmit` | Run TypeScript type check |
+| `npx prisma studio --config prisma7.config.ts` | Open Prisma Studio to inspect database tables |

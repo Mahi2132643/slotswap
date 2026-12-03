@@ -334,7 +334,7 @@ function UsersTableContent() {
                       </td>
 
                       <td className="py-2.5 px-3 text-right tabular-nums font-semibold">
-                        {u.reliability}%
+                        {u.reliability ?? (u as { reliabilityScore?: number }).reliabilityScore ?? 100}%
                       </td>
 
                       <td className="py-2.5 px-3 text-[#16231F]/60 text-[11px]">

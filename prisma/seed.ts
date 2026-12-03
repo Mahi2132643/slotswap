@@ -157,12 +157,14 @@ async function main() {
   const passwordHash = await hashPassword(SEED_PASSWORD);
 
   // 1. Departments
+  const deptIdByCode: Record<string, string> = { ...DEPT_ID };
   for (const d of DEPARTMENTS) {
-    await prisma.department.upsert({
+    const dept = await prisma.department.upsert({
       where: { code: d.code },
       update: { name: d.name },
       create: d,
     });
+    deptIdByCode[d.code] = dept.id;
   }
   console.log("✅ Departments");
 
@@ -189,8 +191,8 @@ async function main() {
 
   // 3. Terms
   const now = Date.now();
-  await prisma.term.upsert({
-    where: { id: "term-fall-2026" },
+  const fallTerm = await prisma.term.upsert({
+    where: { name: "Fall 2026" },
     update: {},
     create: {
       id: "term-fall-2026",
@@ -204,7 +206,7 @@ async function main() {
     },
   });
   await prisma.term.upsert({
-    where: { id: "term-summer-2026" },
+    where: { name: "Summer 2026" },
     update: {},
     create: {
       id: "term-summer-2026",
@@ -218,7 +220,7 @@ async function main() {
     },
   });
   await prisma.term.upsert({
-    where: { id: "term-spring-2026" },
+    where: { name: "Spring 2026" },
     update: {},
     create: {
       id: "term-spring-2026",
@@ -231,34 +233,41 @@ async function main() {
       swapWindowClosesAt: new Date("2026-01-22T18:00:00.000Z"),
     },
   });
-  const ACTIVE_TERM = "term-fall-2026";
+  const ACTIVE_TERM = fallTerm.id;
   console.log("✅ Terms");
 
   // 4. Courses
+  const courseIdByStaticId: Record<string, string> = {};
   for (const c of COURSES) {
-    await prisma.course.upsert({
+    const course = await prisma.course.upsert({
       where: { code: c.code },
-      update: { title: c.title, departmentId: DEPT_ID[c.dept], credits: c.credits, color: c.color },
+      update: { title: c.title, departmentId: deptIdByCode[c.dept], credits: c.credits, color: c.color },
       create: {
         id: c.id,
         code: c.code,
         title: c.title,
-        departmentId: DEPT_ID[c.dept],
+        departmentId: deptIdByCode[c.dept],
         credits: c.credits,
         color: c.color,
       },
     });
+    courseIdByStaticId[c.id] = course.id;
   }
   console.log("✅ Courses");
 
   // 5. Sections + slots
+  const sectionIdByStaticId: Record<string, string> = {};
   for (const s of SECTIONS) {
-    await prisma.section.upsert({
-      where: { id: s.id },
+    const realCourseId = courseIdByStaticId[s.courseId] ?? s.courseId;
+    const section = await prisma.section.upsert({
+      where: {
+        courseId_termId_sectionNumber: {
+          courseId: realCourseId,
+          termId: ACTIVE_TERM,
+          sectionNumber: s.sectionNumber,
+        },
+      },
       update: {
-        courseId: s.courseId,
-        termId: ACTIVE_TERM,
-        sectionNumber: s.sectionNumber,
         facultyCode: s.facultyCode,
         facultyName: s.facultyName,
         room: s.room,
@@ -267,7 +276,7 @@ async function main() {
       },
       create: {
         id: s.id,
-        courseId: s.courseId,
+        courseId: realCourseId,
         termId: ACTIVE_TERM,
         sectionNumber: s.sectionNumber,
         facultyCode: s.facultyCode,
@@ -277,19 +286,20 @@ async function main() {
         seatsLeft: s.seatsLeft,
       },
     });
-    await prisma.sectionSlot.deleteMany({ where: { sectionId: s.id } });
+    sectionIdByStaticId[s.id] = section.id;
+    await prisma.sectionSlot.deleteMany({ where: { sectionId: section.id } });
     await prisma.sectionSlot.createMany({
-      data: s.slots.map((slot) => ({ sectionId: s.id, day: slot.day, slot: slot.slot })),
+      data: s.slots.map((slot) => ({ sectionId: section.id, day: slot.day, slot: slot.slot })),
     });
   }
   console.log("✅ Sections & slots");
 
   // 6. Users + profiles
+  const userIdByStaticId: Record<string, string> = {};
   for (const u of USERS) {
-    await prisma.user.upsert({
-      where: { id: u.id },
+    const user = await prisma.user.upsert({
+      where: { email: u.email },
       update: {
-        email: u.email,
         role: u.role,
         status: u.status,
         suspendedReason: u.suspendedReason ?? null,
@@ -308,12 +318,24 @@ async function main() {
         lastLoginAt: u.lastLoginAt,
       },
     });
+    userIdByStaticId[u.id] = user.id;
+    const existingByStudentId = await prisma.profile.findUnique({
+      where: { studentId: u.studentId },
+      select: { userId: true },
+    });
+    const studentIdTakenByOther = Boolean(
+      existingByStudentId && existingByStudentId.userId !== user.id
+    );
+    const createStudentId = studentIdTakenByOther
+      ? `${u.studentId}-${user.id}`
+      : u.studentId;
+
     await prisma.profile.upsert({
-      where: { userId: u.id },
+      where: { userId: user.id },
       update: {
         name: u.name,
-        studentId: u.studentId,
-        departmentId: DEPT_ID[u.dept],
+        ...(studentIdTakenByOther ? {} : { studentId: u.studentId }),
+        departmentId: deptIdByCode[u.dept],
         batch: u.batch,
         phone: u.phone,
         contactVisibility: u.contactVisibility,
@@ -327,10 +349,10 @@ async function main() {
         totalSwapsCancelled: u.cancelled,
       },
       create: {
-        userId: u.id,
+        userId: user.id,
         name: u.name,
-        studentId: u.studentId,
-        departmentId: DEPT_ID[u.dept],
+        studentId: createStudentId,
+        departmentId: deptIdByCode[u.dept],
         batch: u.batch,
         phone: u.phone,
         contactVisibility: u.contactVisibility,
@@ -349,10 +371,12 @@ async function main() {
 
   // 7. Enrollments
   for (const e of ENROLLMENTS) {
+    const realUserId = userIdByStaticId[e.userId] ?? e.userId;
+    const realSectionId = sectionIdByStaticId[e.sectionId] ?? e.sectionId;
     await prisma.enrollment.upsert({
-      where: { userId_sectionId: { userId: e.userId, sectionId: e.sectionId } },
+      where: { userId_sectionId: { userId: realUserId, sectionId: realSectionId } },
       update: {},
-      create: { userId: e.userId, sectionId: e.sectionId, termId: ACTIVE_TERM },
+      create: { userId: realUserId, sectionId: realSectionId, termId: ACTIVE_TERM },
     });
   }
   console.log("✅ Enrollments");
@@ -374,17 +398,21 @@ async function main() {
     { id: "swap-expired-chain", courseId: "c-phy112", type: "TWO_WAY", status: "EXPIRED", expiresAt: new Date(now - 6 * 86400000), cancelReason: "Confirmation window expired" },
   ];
   for (const c of chains) {
+    const realCourseId = courseIdByStaticId[c.courseId] ?? c.courseId;
+    const realDeclinedByUserId = c.declinedByUserId
+      ? (userIdByStaticId[c.declinedByUserId] ?? c.declinedByUserId)
+      : null;
     await prisma.swapChain.upsert({
       where: { id: c.id },
-      update: { status: c.status, expiresAt: c.expiresAt, cancelReason: c.cancelReason ?? null, declinedByUserId: c.declinedByUserId ?? null },
+      update: { status: c.status, expiresAt: c.expiresAt, cancelReason: c.cancelReason ?? null, declinedByUserId: realDeclinedByUserId },
       create: {
         id: c.id,
         termId: ACTIVE_TERM,
-        courseId: c.courseId,
+        courseId: realCourseId,
         type: c.type,
         status: c.status,
         expiresAt: c.expiresAt,
-        declinedByUserId: c.declinedByUserId ?? null,
+        declinedByUserId: realDeclinedByUserId,
         cancelReason: c.cancelReason ?? null,
       },
     });
@@ -488,6 +516,8 @@ async function main() {
     },
   ];
   for (const r of requests) {
+    const realUserId = userIdByStaticId[r.userId] ?? r.userId;
+    const realHeldSectionId = sectionIdByStaticId[r.heldSectionId] ?? r.heldSectionId;
     await prisma.swapRequest.upsert({
       where: { id: r.id },
       update: {
@@ -499,9 +529,9 @@ async function main() {
       },
       create: {
         id: r.id,
-        userId: r.userId,
+        userId: realUserId,
         termId: ACTIVE_TERM,
-        heldSectionId: r.heldSectionId,
+        heldSectionId: realHeldSectionId,
         status: r.status,
         matchedSwapId: r.matchedSwapId ?? null,
         preferredDays: r.preferredDays,
@@ -512,7 +542,10 @@ async function main() {
     });
     await prisma.swapRequestTarget.deleteMany({ where: { requestId: r.id } });
     await prisma.swapRequestTarget.createMany({
-      data: r.wanted.map((sectionId) => ({ requestId: r.id, sectionId })),
+      data: r.wanted.map((sectionId) => ({
+        requestId: r.id,
+        sectionId: sectionIdByStaticId[sectionId] ?? sectionId,
+      })),
     });
     await prisma.swapRequestEvent.deleteMany({ where: { requestId: r.id } });
     await prisma.swapRequestEvent.createMany({
@@ -553,12 +586,15 @@ async function main() {
     { id: "part-exp-sakib", swapChainId: "swap-expired-chain", userId: "user-sakib", givingSectionId: "sec-phy112-4", gettingSectionId: "sec-phy112-1", givingLabel: "PHY112 Sec 4", gettingLabel: "PHY112 Sec 1", status: "WAITING" },
   ];
   for (const p of participants) {
+    const realUserId = userIdByStaticId[p.userId] ?? p.userId;
+    const realGivingSectionId = sectionIdByStaticId[p.givingSectionId] ?? p.givingSectionId;
+    const realGettingSectionId = sectionIdByStaticId[p.gettingSectionId] ?? p.gettingSectionId;
     await prisma.swapParticipant.upsert({
-      where: { swapChainId_userId: { swapChainId: p.swapChainId, userId: p.userId } },
+      where: { swapChainId_userId: { swapChainId: p.swapChainId, userId: realUserId } },
       update: {
         requestId: p.requestId ?? null,
-        givingSectionId: p.givingSectionId,
-        gettingSectionId: p.gettingSectionId,
+        givingSectionId: realGivingSectionId,
+        gettingSectionId: realGettingSectionId,
         givingLabel: p.givingLabel,
         gettingLabel: p.gettingLabel,
         status: p.status,
@@ -567,10 +603,10 @@ async function main() {
       create: {
         id: p.id,
         swapChainId: p.swapChainId,
-        userId: p.userId,
+        userId: realUserId,
         requestId: p.requestId ?? null,
-        givingSectionId: p.givingSectionId,
-        gettingSectionId: p.gettingSectionId,
+        givingSectionId: realGivingSectionId,
+        gettingSectionId: realGettingSectionId,
         givingLabel: p.givingLabel,
         gettingLabel: p.gettingLabel,
         status: p.status,
@@ -581,6 +617,7 @@ async function main() {
   console.log("✅ Swap participants");
 
   // 11. Notifications
+  const tanvirUserId = userIdByStaticId["user-tanvir"] ?? "user-tanvir";
   const notifications: {
     id: string;
     type: "MATCH_FOUND" | "CONFIRMATION_NEEDED" | "PARTNER_CONFIRMED" | "SWAP_COMPLETED" | "CHAIN_CANCELLED" | "DEADLINE_REMINDER";
@@ -603,7 +640,7 @@ async function main() {
     await prisma.notification.upsert({
       where: { id: n.id },
       update: { isRead: n.isRead },
-      create: { id: n.id, userId: "user-tanvir", type: n.type, title: n.title, description: n.description, link: n.link, isRead: n.isRead, createdAt: n.createdAt },
+      create: { id: n.id, userId: tanvirUserId, type: n.type, title: n.title, description: n.description, link: n.link, isRead: n.isRead, createdAt: n.createdAt },
     });
   }
   console.log("✅ Notifications");
@@ -619,10 +656,10 @@ async function main() {
     details: Prisma.InputJsonValue;
     createdAt: Date;
   }[] = [
-    { id: "audit-1", actorId: "admin-nusrat", action: "SWAP_WINDOW_OPENED", targetType: "TERM", targetId: "term-fall-2026", targetLabel: "Fall 2026", details: [{ field: "swapWindowOpen", oldValue: false, newValue: true }], createdAt: new Date(now - 15 * 60000) },
-    { id: "audit-2", actorId: "admin-kazi", action: "USER_SUSPENDED", targetType: "USER", targetId: "user-farhan", targetLabel: "Farhan Ahmed (ENG)", details: [{ field: "status", oldValue: "ACTIVE", newValue: "SUSPENDED", reason: "Repeated cancel after confirm" }], createdAt: new Date(now - 2 * 3600000) },
-    { id: "audit-3", actorId: "admin-nusrat", action: "SECTION_UPDATED", targetType: "SECTION", targetId: "sec-cse327-1", targetLabel: "CSE327 Sec 1", details: [{ field: "capacity", oldValue: 30, newValue: 35 }], createdAt: new Date(now - 5 * 3600000) },
-    { id: "audit-4", actorId: "admin-sabrina", action: "COURSE_CREATED", targetType: "COURSE", targetId: "c-cse465", targetLabel: "CSE465 (Artificial Intelligence)", details: [{ summary: "Created new 3.0 credit elective for CSE department" }], createdAt: new Date(now - 24 * 3600000) },
+    { id: "audit-1", actorId: "admin-nusrat", action: "SWAP_WINDOW_OPENED", targetType: "TERM", targetId: ACTIVE_TERM, targetLabel: "Fall 2026", details: [{ field: "swapWindowOpen", oldValue: false, newValue: true }], createdAt: new Date(now - 15 * 60000) },
+    { id: "audit-2", actorId: "admin-kazi", action: "USER_SUSPENDED", targetType: "USER", targetId: userIdByStaticId["user-farhan"] ?? "user-farhan", targetLabel: "Farhan Ahmed (ENG)", details: [{ field: "status", oldValue: "ACTIVE", newValue: "SUSPENDED", reason: "Repeated cancel after confirm" }], createdAt: new Date(now - 2 * 3600000) },
+    { id: "audit-3", actorId: "admin-nusrat", action: "SECTION_UPDATED", targetType: "SECTION", targetId: sectionIdByStaticId["sec-cse327-1"] ?? "sec-cse327-1", targetLabel: "CSE327 Sec 1", details: [{ field: "capacity", oldValue: 30, newValue: 35 }], createdAt: new Date(now - 5 * 3600000) },
+    { id: "audit-4", actorId: "admin-sabrina", action: "COURSE_CREATED", targetType: "COURSE", targetId: courseIdByStaticId["c-cse465"] ?? "c-cse465", targetLabel: "CSE465 (Artificial Intelligence)", details: [{ summary: "Created new 3.0 credit elective for CSE department" }], createdAt: new Date(now - 24 * 3600000) },
     { id: "audit-5", actorId: "admin-nusrat", action: "SETTINGS_CHANGED", targetType: "SETTINGS", targetId: "default", targetLabel: "Matching Rules", details: [{ field: "confirmationTimeLimitHours", oldValue: 48, newValue: 24 }, { field: "reminderHoursBeforeExpiry", oldValue: 6, newValue: 4 }], createdAt: new Date(now - 28 * 3600000) },
   ];
   for (const a of audits) {
@@ -632,7 +669,7 @@ async function main() {
       update: {},
       create: {
         id: a.id,
-        actorId: a.actorId,
+        actorId: userIdByStaticId[a.actorId] ?? a.actorId,
         actorName: actor.name,
         actorRole: actor.role,
         action: a.action,
