@@ -22,10 +22,15 @@ function NewRequestForm() {
   const { toast } = useToast();
 
   // Part 1: Section you hold
-  const initialHeld =
-    enrollments.find((e) => e.section.id === preselectedHoldId)?.section ||
-    enrollments[0]?.section;
-  const [heldSection, setHeldSection] = useState<Section | undefined>(initialHeld);
+  const [selectedHeldId, setSelectedHeldId] = useState<string | null>(
+    preselectedHoldId
+  );
+  const heldSection = useMemo(
+    () =>
+      enrollments.find((e) => e.section.id === selectedHeldId)?.section ??
+      enrollments[0]?.section,
+    [enrollments, selectedHeldId]
+  );
 
   // Available candidate sections for the selected course (excluding held section)
   const candidateSections = useMemo(() => {
@@ -147,7 +152,7 @@ function NewRequestForm() {
                     key={e.id}
                     type="button"
                     onClick={() => {
-                      setHeldSection(e.section);
+                      setSelectedHeldId(e.section.id);
                       setSelectedWantedIds([]);
                     }}
                     className={`p-3 rounded-[8px] border text-left transition ${
